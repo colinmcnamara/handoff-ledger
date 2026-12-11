@@ -188,7 +188,7 @@ let events = [], agents = [], watchers = [], drill = null;
 let db, cases = [], parties = [], checks = {}, current = localStorage.getItem('case');
 
 let me = null, token = null;
-const ro = (c) => ro(c) || (!!c.owner && c.owner !== me);
+const ro = (c) => c.locked || (!!c.owner && c.owner !== me);
 async function api(params) {
   $('err').textContent = '';
   const res = await fetch('/api/case?' + new URLSearchParams(params), { method: 'POST', headers: token ? { Authorization: 'Bearer ' + token } : {} });
