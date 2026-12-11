@@ -71,7 +71,7 @@
   <div class="grid">
     <div>
       <canvas id="scene" role="img" aria-label="Network view: the case at the center, each project a node colored by reachability"></canvas>
-      <small style="display:block;margin-top:4px"><span class="bad">●</span> L0 unreachable <span class="mid">●</span> L1 reachable <span class="good">●</span> L2 responsive · white pulse = notified</small>
+      <small style="display:block;margin-top:4px">drag to spin · rings = SAFE clocks · <span class="bad">●</span> L0 unreachable <span class="mid">●</span> L1 reachable <span class="good">●</span> L2 responsive · white pulse = notified</small>
       <div class="chips" id="cases"></div>
       <form id="newcase">
         <input id="title" maxlength="80" placeholder="new case title (public board, no details)" required aria-label="Case title">
@@ -122,6 +122,8 @@
     </form>
     <div id="parties"></div>
   </div>
+
+  <p style="margin:26px 0 0;font-size:12px;border:1px solid var(--line);padding:8px 10px;color:var(--dim)"><strong style="color:var(--green);letter-spacing:.14em">BUILT ON SUPABASE</strong> · Postgres with row level security (anyone reads, only the server writes) · Queues (pgmq): a trigger enqueues, a worker on my own machine pulls · Realtime Postgres Changes: every panel updates live · Realtime Presence: the watching count · Realtime Broadcast: the ping button · database functions as the worker's API</p>
 
   <footer>
     <details>
@@ -271,6 +273,7 @@ function drawParties(c) {
     const k = checks[p.repo] || {}, s = k.signals || {}, box = el('div', 'party'), top = el('div', 'top');
     const name = el('a', null, p.repo); name.href = 'https://github.com/' + p.repo; name.target = '_blank'; name.rel = 'noopener';
     top.append(name, el('strong', tone(k.score), 'L' + (k.score ?? '?') + ' ' + (LEVEL[k.score] || '').toUpperCase()));
+    const pg = el('button', 'ghost', 'ping'); pg.type = 'button'; pg.title = 'Flash this project on every open screen'; pg.onclick = () => ping(p.repo); top.append(pg);
     box.append(top, el('small', null, [
       'private reporting ' + (s.private_reporting ? 'on' : 'off'),
       s.contact ? 'security contact listed' : s.policy ? 'policy without a contact' : 'no security policy',
@@ -430,6 +433,11 @@ const scene = (() => {
     const flashes = new Map(); const dots = new Map();
     const COLORS = [0xff4d5e, 0xffc14d, 0x2dffb0];
     let pulses = [];
+    let spin = 0, dragX = null;
+    canvas.style.touchAction = 'pan-y'; canvas.style.cursor = 'grab';
+    canvas.addEventListener('pointerdown', (e) => { dragX = e.clientX; });
+    addEventListener('pointermove', (e) => { if (dragX === null) return; spin += (e.clientX - dragX) * 0.01; dragX = e.clientX; });
+    addEventListener('pointerup', () => { dragX = null; }); addEventListener('pointercancel', () => { dragX = null; });
     const fit = () => { const w = canvas.clientWidth, h = canvas.clientHeight; renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); };
     addEventListener('resize', fit); fit();
     const label = (text) => {
@@ -465,7 +473,7 @@ const scene = (() => {
       });
     }
     const frame = (ms) => {
-      if (!still) { group.rotation.y = ms / 9000; rings.rotation.z = -ms / 14000; starfield.rotation.y = ms / 60000; }
+      if (!still) { group.rotation.y = ms / 9000 + spin; rings.rotation.z = -ms / 14000; starfield.rotation.y = ms / 60000; }
       for (const [repo, t0] of flashes) { const dot = dots.get(repo), age = (ms - t0) / 1500; if (!dot || age > 1) { if (dot) dot.scale.setScalar(1); flashes.delete(repo); continue; } dot.scale.setScalar(1 + 2.2 * Math.sin(age * Math.PI)); }
       for (const p of pulses) { let t = (ms / 1600 + p.off) % 1; if (p.back) t = 1 - t; p.m.position.copy(p.pos).multiplyScalar(t); }
       renderer.render(world, cam); requestAnimationFrame(frame);
@@ -498,18 +506,25 @@ $('verifybtn').addEventListener('click', async () => {
   $('sealmsg').className = ok ? 'good' : 'bad';
 });
 
-let watching = 0;
+let watching = 0, chan = null, lastPing = 0;
+const REPO = /^[\w.-]{1,100}\/[\w.-]{1,100}$/;
+function ping(repo) {
+  if (!chan || Date.now() - lastPing < 800) return; lastPing = Date.now();
+  chan.send({ type: 'broadcast', event: 'ping', payload: { repo } });
+  scene.flash(repo); $('ticker').textContent = '> you pinged ' + repo + ' · everyone watching just saw it';
+}
 try {
 const cfg = await (await fetch('/api/config')).json();
 db = createClient(cfg.url, cfg.anon);
 await load();
 let t; const soon = () => { clearTimeout(t); t = setTimeout(load, 150); };
-const chan = db.channel('ledger', { config: { presence: { key: crypto.randomUUID() } } });
+chan = db.channel('ledger', { config: { presence: { key: crypto.randomUUID() } } });
 chan
   .on('postgres_changes', { event: '*', schema: 'public', table: 'cases' }, soon)
   .on('postgres_changes', { event: '*', schema: 'public', table: 'case_parties' }, soon)
   .on('postgres_changes', { event: '*', schema: 'public', table: 'checks' }, soon)
   .on('postgres_changes', { event: '*', schema: 'public', table: 'case_events' }, soon)
+  .on('broadcast', { event: 'ping' }, ({ payload }) => { const r = payload && payload.repo; if (typeof r !== 'string' || !REPO.test(r)) return; scene.flash(r); $('ticker').textContent = '> ' + new Date().toLocaleTimeString() + '  someone in the room pinged ' + r; })
   .on('presence', { event: 'sync' }, () => { watching = Object.keys(chan.presenceState()).length; drawStats(); })
   .subscribe((s) => { const up = s === 'SUBSCRIBED'; if (up) chan.track({ at: Date.now() }); $('live').textContent = up ? '● LIVE' : '● LINK DOWN'; $('live').className = up ? 'good' : 'bad'; });
 } catch (e) { console.error(e); $('err').textContent = 'Could not reach the ledger. Reload to try again.'; $('live').textContent = '● LINK DOWN'; $('live').className = 'bad'; }
