@@ -11,3 +11,6 @@ create index if not exists case_events_case on public.case_events (case_id, at d
 alter table public.case_events enable row level security;
 create policy "anyone can read events" on public.case_events for select using (true);
 alter publication supabase_realtime add table public.case_events;
+
+-- Supply chain edge: this party cannot ship until another party on the same case has shipped.
+alter table public.case_parties add column if not exists waits_on text;

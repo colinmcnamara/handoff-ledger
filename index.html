@@ -71,7 +71,7 @@
   <div class="grid">
     <div>
       <canvas id="scene" role="img" aria-label="Network view: the case at the center, each project a node colored by reachability"></canvas>
-      <small style="display:block;margin-top:4px">drag to spin · rings = SAFE clocks · <span class="bad">●</span> L0 unreachable <span class="mid">●</span> L1 reachable <span class="good">●</span> L2 responsive · white pulse = notified</small>
+      <small style="display:block;margin-top:4px">drag to spin · rings = SAFE clocks · arcs = who waits on whom · <span class="bad">●</span> L0 unreachable <span class="mid">●</span> L1 reachable <span class="good">●</span> L2 responsive · white pulse = notified</small>
       <div class="chips" id="cases"></div>
       <form id="newcase">
         <input id="title" maxlength="80" placeholder="new case title (public board, no details)" required aria-label="Case title">
@@ -309,6 +309,19 @@ function drawParties(c) {
       f.onsubmit = (e) => { e.preventDefault(); api({ action: 'event', case: c.id, repo: p.repo, channel: ch.value, outcome: out.value }); };
       box.append(f);
     }
+    if (p.waits_on) {
+      const up = rows.find((r) => r.repo === p.waits_on), shipped = up && up.fix_state === 'released';
+      const w = el('div', shipped ? 'good' : 'mid', shipped ? 'UNBLOCKED · ' + p.waits_on + ' shipped in ' + up.fix_tag : 'WAITING ON ' + p.waits_on + (up && up.fix_state ? ' · fix ' + up.fix_state : ' · no fix tracked yet'));
+      w.style.cssText = 'margin-top:6px;font-weight:700'; box.append(w);
+    }
+    if (!c.locked && rows.length > 1) {
+      const sel = el('select'); sel.setAttribute('aria-label', 'What ' + p.repo + ' waits on');
+      sel.style.cssText = 'margin-top:6px;width:100%;padding:4px;font:inherit;background:#050c0a;color:var(--dim);border:1px solid var(--line)';
+      sel.append(Object.assign(el('option', null, 'waits on: nobody'), { value: 'none' }));
+      rows.filter((r) => r.repo !== p.repo).forEach((r) => sel.append(Object.assign(el('option', null, 'waits on: ' + r.repo), { value: r.repo, selected: p.waits_on === r.repo })));
+      sel.onchange = () => { sel.blur(); api({ action: 'link', case: c.id, repo: p.repo, on: sel.value }); };
+      box.append(sel);
+    }
     const fix = el('div'); fix.style.marginTop = '6px';
     if (p.fix_url) {
       const a = el('a', null, p.fix_url.replace('https://github.com/', '')); a.href = p.fix_url; a.target = '_blank'; a.rel = 'noopener';
@@ -462,14 +475,25 @@ const scene = (() => {
     const flash = (repo) => flashes.set(repo, performance.now());
     function update(rows, checks) {
       nodes.clear(); pulses = []; dots.clear();
+      const at = new Map();
       rows.forEach((p, i) => {
         const y = rows.length === 1 ? 0 : 1 - (i / (rows.length - 1)) * 2, r = Math.sqrt(1 - y * y), a = i * 2.39996;
         const pos = new THREE.Vector3(Math.cos(a) * r, y, Math.sin(a) * r).multiplyScalar(2.3);
         const level = (checks[p.repo] || {}).score, color = COLORS[level] ?? 0x5d8c7f, told = p.status !== 'identified';
-        const dot = new THREE.Mesh(new THREE.SphereGeometry(0.15, 16, 16), new THREE.MeshBasicMaterial({ color })); dot.position.copy(pos); nodes.add(dot); dots.set(p.repo, dot);
+        const dot = new THREE.Mesh(new THREE.SphereGeometry(0.15, 16, 16), new THREE.MeshBasicMaterial({ color })); dot.position.copy(pos); nodes.add(dot); dots.set(p.repo, dot); at.set(p.repo, pos);
         const tag = label(p.repo.split('/')[1]); tag.position.copy(pos).multiplyScalar(1.08); tag.position.y += 0.3; nodes.add(tag);
         nodes.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), pos]), new THREE.LineBasicMaterial({ color: told ? 0x35d6ff : 0x123a31, transparent: true, opacity: told ? 0.9 : 0.6 })));
         if (told) { const m = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 8), new THREE.MeshBasicMaterial({ color: 0xffffff })); nodes.add(m); pulses.push({ m, pos, off: i * 0.37, back: p.status !== 'notified' }); }
+      });
+      edges(rows);
+    }
+    function edges(rows) {
+      rows.forEach((p) => {
+        const a = dots.get(p.repo), b = dots.get(p.waits_on); if (!a || !b) return;
+        const up = rows.find((r) => r.repo === p.waits_on), ok = up && up.fix_state === 'released';
+        const mid = a.position.clone().add(b.position).multiplyScalar(0.72); // bow the line outward
+        const curve = new THREE.QuadraticBezierCurve3(b.position, mid, a.position);
+        nodes.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(curve.getPoints(24)), new THREE.LineBasicMaterial({ color: ok ? 0x2dffb0 : 0xffc14d })));
       });
     }
     const frame = (ms) => {

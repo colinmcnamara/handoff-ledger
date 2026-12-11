@@ -143,6 +143,15 @@ module.exports = async (req, res) => {
       await db('case_events', 'POST', { case_id: c.id, repo, channel: q.channel, outcome: q.outcome });
       return res.json({ ok: true });
     }
+    if (q.action === 'link') { // repo waits on another party of the same case; on=none clears it
+      const repo = parseRepo(q.repo), on = q.on === 'none' ? null : parseRepo(q.on);
+      if (!repo || (q.on !== 'none' && !on) || repo === on) return bad(res, 'Pick two different projects on this case.');
+      const rows = await db(`case_parties?case_id=eq.${c.id}&select=repo,waits_on`);
+      if (!rows.some((r) => r.repo === repo) || (on && !rows.some((r) => r.repo === on))) return bad(res, 'Both projects must be on this case.');
+      if (on && rows.some((r) => r.repo === on && r.waits_on === repo)) return bad(res, 'That would make a loop.');
+      await db(`case_parties?case_id=eq.${c.id}&repo=eq.${encodeURIComponent(repo)}`, 'PATCH', { waits_on: on });
+      return res.json({ ok: true });
+    }
     if (q.action === 'seal') {
       if (!/^[0-9a-f]{64}$/.test(q.commitment || '')) return bad(res, 'Bad commitment.');
       // Write once: the filter makes a second seal a no-op.
