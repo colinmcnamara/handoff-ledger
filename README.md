@@ -11,7 +11,7 @@ Built from scratch at Supabase Builder Day Austin, 2026-12-10.
 - **Did the fix ship?** Attach a pull request or commit. The ledger asks GitHub whether it is open, merged, or contained in the latest release tag.
 - **Sealed findings.** The finding text is hashed in the browser with a random salt. Only the SHA-256 commitment and its arrival time are stored, written once. It is commit and reveal, not a zero-knowledge proof.
 - **First-contact notes from a model that stays home.** Each added project goes into a Supabase Queue. `worker.js` runs on my own machine, pulls the job, and has a local open-weight model (Qwen4-35B with the [Spellbreaker](https://spellbreak.ai/blog/how-spellbreaker-works/) LoRA, served by vLLM) draft a note. The model has no public address. Notes carry no vulnerability details and a person sends each one.
-- **For agents.** A read-only MCP server at `/api/mcp` (JSON-RPC over HTTP): `list_cases`, `get_case`, `check_reachability`. Add it to Claude Code with `claude mcp add --transport http handoff https://handoff.colinmcnamara.com/api/mcp`.
+- **For agents.** An MCP server at `/api/mcp` (JSON-RPC over HTTP). Read: `list_cases`, `get_case`, `check_reachability`. Write, with the same validation as the site: `add_party`, `set_status`, `log_attempt`, `report_fix`, `verify_milestone`, `wait_on`. Fix and milestone reports are checked against GitHub before they are stored. Add it to Claude Code with `claude mcp add --transport http handoff https://handoff.colinmcnamara.com/api/mcp`.
 - **Live.** Every change reaches every open page through Supabase Realtime. The network view is three.js.
 
 ## Files

@@ -123,7 +123,7 @@
     <div id="parties"></div>
   </div>
 
-  <p style="margin:26px 0 0;font-size:12px;border:1px solid var(--line);padding:8px 10px;color:var(--dim)"><strong style="color:var(--green);letter-spacing:.14em">BUILT ON SUPABASE</strong> · Postgres with row level security (anyone reads, only the server writes) · Queues (pgmq): a trigger enqueues, a worker on my own machine pulls · Realtime Postgres Changes: every panel updates live · Realtime Presence: the watching count · Realtime Broadcast: the ping button · database functions as the worker's API</p>
+  <p style="margin:26px 0 0;font-size:12px;border:1px solid var(--line);padding:8px 10px;color:var(--dim)"><strong style="color:var(--green);letter-spacing:.14em">BUILT ON SUPABASE</strong> · Postgres with row level security (anyone reads, only the server writes) · Queues (pgmq): a trigger enqueues, a worker on my own machine pulls · Realtime Postgres Changes: every panel updates live · Realtime Presence: the watching count · Realtime Broadcast: the ping button · database functions as the worker's API · <strong style="color:var(--cyan)">AGENTS:</strong> an MCP server at /api/mcp lets a coding agent report its fix, and the ledger checks it against GitHub</p>
 
   <footer>
     <details>
@@ -134,7 +134,7 @@
       <p><strong>Notes.</strong> Drafted by an open-weight model I run at home, Qwen4-35B with Ben Carman's <a href="https://spellbreak.ai/blog/how-spellbreaker-works/" target="_blank" rel="noopener">Spellbreaker</a> LoRA. No public address: it pulls each job from a Supabase Queue and writes the result back. Notes carry no vulnerability details. A person reads and sends each one.</p>
       <p><strong>Seal.</strong> A salted SHA-256 commitment made in your browser. It shows you held a finding at a point in time without revealing it. Commit and reveal, not a zero-knowledge proof: it cannot show the finding is real until you reveal it.</p>
       <p><strong>Post-quantum.</strong> The seal is a hash commitment, which does not rest on the math a quantum computer breaks. The link to the database negotiated a hybrid post-quantum key exchange (X25519MLKEM768) when checked with OpenSSL on 2026-12-10. That is transport only. Nothing here is signed with a post-quantum signature yet.</p>
-      <p><strong>For agents.</strong> A read-only MCP server is at <code>https://handoff.colinmcnamara.com/api/mcp</code>: list cases, read one, check a repo's reachability.</p>
+      <p><strong>For agents.</strong> An MCP server is at <code>https://handoff.colinmcnamara.com/api/mcp</code>. A coding agent can read a case, add a project, log a contact attempt, and report a fix or an advisory. Reports are checked against GitHub before they are stored.</p>
       <p>Supabase Builder Day Austin. Postgres, Queues, Realtime.</p>
     </details>
   </footer>
