@@ -96,6 +96,12 @@ module.exports = async (req, res) => {
       await db(`cases?id=eq.${c.id}`, 'PATCH', { done });
       return res.json({ ok: true });
     }
+    if (q.action === 'value') {
+      const usd = Number(q.usd);
+      if (!['direct', 'bounty', 'broker', 'criminal'].includes(q.key) || !Number.isInteger(usd) || usd < 0 || usd > 1e9) return bad(res, 'Enter whole dollars.');
+      await db(`cases?id=eq.${c.id}`, 'PATCH', { value: { ...c.value, [q.key]: usd } });
+      return res.json({ ok: true });
+    }
     if (q.action === 'seal') {
       if (!/^[0-9a-f]{64}$/.test(q.commitment || '')) return bad(res, 'Bad commitment.');
       // Write once: the filter makes a second seal a no-op.

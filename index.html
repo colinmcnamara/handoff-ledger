@@ -75,6 +75,12 @@
       <h2>SAFE clocks <small>v1.0 notification timelines</small></h2>
       <div class="clocks" id="clocks"></div>
 
+      <div id="marketwrap">
+        <h2>Market <small>what this finding fetches, owner's estimate, USD</small></h2>
+        <div id="market"></div>
+        <small id="marketnote"></small>
+      </div>
+
       <h2>Sealed finding <small>never leaves this browser</small></h2>
       <div id="sealed" class="sub" style="word-break:break-all"></div>
       <details id="sealbox">
@@ -183,6 +189,25 @@ function drawClocks(c) {
   }));
 }
 
+const CHANNELS = [['direct', 'Direct to maintainers', 'good'], ['bounty', 'Bounty platform', 'good'], ['broker', 'Government / exploit broker', 'mid'], ['criminal', 'Criminal market', 'bad']];
+function drawMarket(c) {
+  const v = c.value || {}, max = Math.max(1, ...CHANNELS.map(([k]) => v[k] || 0)), any = CHANNELS.some(([k]) => v[k] != null);
+  $('marketwrap').hidden = c.locked && !any;
+  if (document.activeElement && $('market').contains(document.activeElement)) return; // don't redraw under a typing user
+  $('market').replaceChildren(...CHANNELS.map(([key, label, cls]) => {
+    const row = el('div'), bar = el('div');
+    row.style.cssText = 'display:grid;grid-template-columns:minmax(0,1.3fr) 110px minmax(0,1fr);gap:8px;align-items:center;margin-bottom:4px';
+    bar.style.cssText = 'height:10px;background:currentColor;width:' + Math.round(100 * (v[key] || 0) / max) + '%'; bar.className = cls;
+    const i = el('input'); i.type = 'number'; i.min = 0; i.step = 1; i.placeholder = '$'; i.value = v[key] ?? ''; i.disabled = c.locked;
+    i.setAttribute('aria-label', label + ' in US dollars'); i.style.padding = '4px 6px';
+    i.onchange = () => { if (i.value !== '') api({ action: 'value', case: c.id, key, usd: Math.round(Number(i.value)) }); };
+    row.append(el('span', null, label), i, bar);
+    return row;
+  }));
+  const gap = (v.criminal ?? v.broker ?? 0) - (v.direct || 0);
+  $('marketnote').textContent = any && gap > 0 ? 'Doing it the right way costs the finder about $' + gap.toLocaleString() + ' on this estimate.' : 'Estimates only. Nothing here is a quote or an offer.';
+}
+
 function drawParties(c) {
   const rows = parties.filter((p) => p.case_id === c.id);
   if (!rows.length) return $('parties').replaceChildren(el('p', 'sub', 'NO PARTIES. Add the projects that need to hear about this.'));
@@ -240,7 +265,7 @@ function draw() {
   $('addparty').hidden = c.locked;
   $('sealed').textContent = c.commitment ? 'SEALED ' + new Date(c.sealed_at).toLocaleString() + ' · sha256 ' + c.commitment : 'NOT SEALED';
   $('sealbtn').hidden = !!c.commitment || c.locked;
-  drawClocks(c); drawParties(c);
+  drawClocks(c); drawParties(c); drawMarket(c);
   if (Date.now() - (recheck[c.id] || 0) > 60000) { recheck[c.id] = Date.now(); fetch('/api/case?action=refresh&case=' + c.id, { method: 'POST' }); }
 }
 
