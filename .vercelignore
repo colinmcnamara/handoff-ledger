@@ -5,3 +5,4 @@ schema*.sql
 test.js
 worker.js
 README.md
+agent.js
