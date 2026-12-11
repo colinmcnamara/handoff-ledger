@@ -79,6 +79,8 @@
         <input id="title" maxlength="80" placeholder="new case title (public board, no details)" required aria-label="Case title">
         <button>Start clock</button>
       </form>
+      <button id="agentbtn" type="button" style="width:100%;margin-bottom:6px;border-color:var(--cyan);color:var(--cyan);background:rgba(53,214,255,.1)">Watch an agent work: live, about 20 seconds</button>
+      <pre id="agentlog" hidden aria-live="polite" style="background:#020504;border:1px solid var(--cyan);border-left:1px solid var(--cyan);padding:8px;margin:0 0 6px;max-height:230px;overflow:auto;color:var(--ink)"></pre>
       <button id="tryit" type="button" style="width:100%">Try it: open a demo case and add any GitHub repo</button>
       <div id="err" class="err" role="alert"></div>
     </div>
@@ -519,6 +521,52 @@ $('tourback').addEventListener('click', () => tourShow(tourAt - 1));
 $('tournext').addEventListener('click', () => (tourAt === TOUR.length - 1 ? tourEnd() : tourShow(tourAt + 1)));
 $('tourclose').addEventListener('click', tourEnd);
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('tour').hidden) tourEnd(); });
+
+// The same script as agent.js, run from this browser: every step is a real call to the MCP server.
+let agentBusy = false;
+$('agentbtn').addEventListener('click', async () => {
+  if (agentBusy) return; agentBusy = true; $('agentbtn').disabled = true;
+  const log = $('agentlog'); log.hidden = false; log.textContent = '';
+  const say = (who, text) => { log.textContent += new Date().toLocaleTimeString() + '  ' + who.padEnd(7) + text + '\n'; log.scrollTop = log.scrollHeight; };
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  let n = 0;
+  const rpc = async (name, args) => {
+    say('mcp', 'tools/call ' + name);
+    const r = await (await fetch('/api/mcp', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) }, body: JSON.stringify({ jsonrpc: '2.0', id: ++n, method: 'tools/call', params: { name, arguments: args } }) })).json();
+    const text = r.result.content[0].text; if (r.result.isError) throw new Error(text); return JSON.parse(text);
+  };
+  const REPO = 'vllm-project/semantic-router', ADV = 'https://github.com/vllm-project/semantic-router/security/advisories/GHSA-xr66-pq9r-2c8j';
+  try {
+    say('agent', 'connecting to the MCP server at /api/mcp');
+    const a = await rpc('register_agent', { name: 'browser-demo-agent' });
+    const c = await api({ action: 'create', title: 'Agent run ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }) });
+    if (!c) throw new Error('could not open a case');
+    await rpc('subscribe', { agent_id: a.agent_id, case_id: c.id });
+    current = c.id; localStorage.setItem('case', c.id); await load();
+    say('ledger', 'case opened, agent subscribed as a watcher'); await sleep(1600);
+    const reach = await rpc('add_party', { case_id: c.id, repo: REPO });
+    say('ledger', REPO + ' is level ' + reach.score + ', ' + reach.verdict); await load(); await sleep(1600);
+    await rpc('log_attempt', { case_id: c.id, repo: REPO, channel: 'private advisory', outcome: 'sent' });
+    await rpc('set_status', { case_id: c.id, repo: REPO, status: 'notified' });
+    say('ledger', 'handoff logged, project NOTIFIED. Watch the pulse on the map'); await sleep(1800);
+    await rpc('log_attempt', { case_id: c.id, repo: REPO, channel: 'private advisory', outcome: 'acknowledged' });
+    await rpc('set_status', { case_id: c.id, repo: REPO, status: 'acknowledged' });
+    say('ledger', 'maintainers acknowledged'); await sleep(1600);
+    say('agent', 'reporting the fix. The ledger will not take my word for it');
+    await rpc('report_fix', { case_id: c.id, repo: REPO, url: 'https://github.com/vllm-project/semantic-router/commit/363a1765da64b4dc8fd922396d715e12dfd958ed' });
+    const p = (await rpc('get_case', { case_id: c.id })).parties[0];
+    say('ledger', 'checked GitHub: ' + (p.fix_state === 'released' ? 'SHIPPED in ' + p.fix_tag : p.fix_state));
+    await rpc('set_status', { case_id: c.id, repo: REPO, status: 'fixed' }); await sleep(1600);
+    await rpc('verify_milestone', { case_id: c.id, key: 'notify', url: ADV });
+    await rpc('verify_milestone', { case_id: c.id, key: 'advisory', url: ADV });
+    await rpc('verify_milestone', { case_id: c.id, key: 'remediation', url: 'https://github.com/vllm-project/semantic-router/releases/tag/v0.5.0' });
+    say('ledger', 'three clocks VERIFIED from GitHub timestamps. The rings turn green'); await sleep(1400);
+    const done = await rpc('is_complete', { case_id: c.id });
+    say('ledger', done.complete ? 'COMPLETE' : 'not complete, ' + done.reasons.length + ' still open: ' + done.reasons.join('; '));
+    say('agent', 'done. Every line above was a real call.');
+  } catch (e) { say('error', String(e.message || e)); }
+  agentBusy = false; $('agentbtn').disabled = false; load();
+});
 
 $('tryit').addEventListener('click', async () => {
   const row = await api({ action: 'create', title: 'Demo ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }) });
