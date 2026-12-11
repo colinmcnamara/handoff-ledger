@@ -46,7 +46,7 @@ async function policyText(owner, name) {
 
 async function check(repo) {
   const meta = await gh(`/repos/${repo}`);
-  if (meta.status === 404) return { error: 'Repo not found (or private).', status: 404 };
+  if (meta.status === 404 || (meta.body && meta.body.private)) return { error: 'Repo not found (or private).', status: 404 }; // the server token must never reveal private repos
   if (!meta.body) return { error: 'GitHub is rate limiting us. Try again in a minute.', status: 503 };
   const full = meta.body.full_name;
   const [owner, name] = full.split('/');
@@ -92,4 +92,5 @@ module.exports = async (req, res) => {
     res.status(500).json({ error: 'Check failed. Try again.' });
   }
 };
-Object.assign(module.exports, { score, hasContact, parseRepo, check, save, gh });
+const isPublic = async (repo) => { const m = await gh(`/repos/${repo}`); return !!(m.body && m.body.private === false); };
+Object.assign(module.exports, { score, hasContact, parseRepo, check, save, gh, isPublic });

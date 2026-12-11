@@ -1,6 +1,6 @@
 // POST /api/case?action=create|add|status|milestone  -- all writes go through here with the service role.
 // ponytail: no sign-in, anyone can edit an unlocked case. Add Supabase Auth (GitHub) + RLS per case member before real use.
-const { check, save, parseRepo, gh } = require('./check.js');
+const { check, save, parseRepo, gh, isPublic } = require('./check.js');
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const STATUSES = ['identified', 'notified', 'acknowledged', 'fixed'];
 const MILESTONES = ['notify', 'customers', 'report', 'advisory', 'factual', 'remediation'];
@@ -32,6 +32,7 @@ async function fixState(url) {
   const m = FIX.exec(url || '');
   if (!m) return null;
   const [, repo, kind, id] = m;
+  if (!(await isPublic(repo))) return null; // never read private repos with the server token
   let sha = id;
   if (kind === 'pull') {
     const pr = await gh(`/repos/${repo}/pulls/${id}`);
@@ -54,6 +55,7 @@ const ADVISORY = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/security\/advisori
 const RELEASE = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/releases\/tag\/([\w.+-]{1,80})$/;
 async function evidenceTime(key, url) {
   let m = ADVISORY.exec(url);
+  if (m && !(await isPublic(m[1]))) return null;
   if (m && (key === 'notify' || key === 'advisory')) {
     const a = await gh(`/repos/${m[1]}/security-advisories/${m[2]}`);
     if (!a.body || a.body.state !== 'published') return null;
