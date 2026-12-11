@@ -1,0 +1,5 @@
+.dbpass
+.env*
+.vercel
+node_modules
+supabase/.temp

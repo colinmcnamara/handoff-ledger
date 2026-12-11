@@ -1,0 +1,352 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Handoff: who needs to know, and by when</title>
+<meta name="description" content="A ledger for coordinated disclosure. Every case gets the SAFE notification clocks, the projects that need to know, how reachable each one is, and a first-contact note drafted by a model that never leaves the house.">
+<style>
+  :root { --bg:#04070a; --ink:#c9f5e6; --dim:#5d8c7f; --line:#123a31; --card:#07110f; --green:#2dffb0; --amber:#ffc14d; --red:#ff4d5e; --cyan:#35d6ff; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:13px/1.5 ui-monospace,"SF Mono",Menlo,Consolas,monospace; }
+  body::after { content:""; position:fixed; inset:0; pointer-events:none; background:repeating-linear-gradient(0deg,rgba(255,255,255,.025) 0 1px,transparent 1px 3px); }
+  main { max-width:1180px; margin:0 auto; padding:14px 14px 48px; }
+  header { display:flex; justify-content:space-between; align-items:baseline; gap:12px; flex-wrap:wrap; border-bottom:1px solid var(--line); padding-bottom:8px; }
+  h1 { font-size:16px; letter-spacing:.18em; margin:0; color:var(--green); text-shadow:0 0 12px rgba(45,255,176,.5); }
+  h2 { font-size:11px; letter-spacing:.2em; text-transform:uppercase; color:var(--cyan); margin:18px 0 8px; font-weight:600; }
+  h2 small { letter-spacing:.08em; }
+  .sub, small { color:var(--dim); }
+  p.sub { margin:0; }
+  .stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(120px,1fr)); gap:8px; margin:10px 0; }
+  .stat { border:1px solid var(--line); background:var(--card); padding:8px 10px; }
+  .stat b { display:block; font-size:22px; line-height:1.1; }
+  .stat span { font-size:10px; letter-spacing:.14em; color:var(--dim); }
+  .grid { display:grid; grid-template-columns:minmax(0,1.1fr) minmax(0,1fr); gap:14px; }
+  @media (max-width:820px) { .grid { grid-template-columns:1fr; } }
+  #scene { width:100%; height:340px; display:block; border:1px solid var(--line); background:radial-gradient(circle at 50% 50%,#08201a 0,#04070a 70%); }
+  form { display:flex; gap:6px; margin:8px 0; }
+  input, textarea { flex:1; min-width:0; padding:9px 10px; font:inherit; font-size:16px; border-radius:0; border:1px solid var(--line); background:#050c0a; color:var(--ink); }
+  input:focus, textarea:focus, button:focus-visible { outline:1px solid var(--green); }
+  button { padding:9px 14px; font:inherit; font-weight:700; letter-spacing:.1em; text-transform:uppercase; border:1px solid var(--green); border-radius:0; background:rgba(45,255,176,.12); color:var(--green); cursor:pointer; }
+  button:disabled { opacity:.5; }
+  button.ghost { border-color:var(--line); background:transparent; color:var(--dim); padding:4px 8px; font-size:11px; font-weight:500; }
+  button.ghost.on { border-color:var(--green); color:var(--green); }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; }
+  .chip { border:1px solid var(--line); padding:4px 10px; cursor:pointer; font-size:12px; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--dim); }
+  .chip.on { border-color:var(--green); color:var(--green); background:rgba(45,255,176,.08); }
+  .clocks { display:grid; grid-template-columns:repeat(auto-fill,minmax(170px,1fr)); gap:8px; }
+  .clock { background:var(--card); border:1px solid var(--line); border-left:3px solid var(--line); padding:8px 10px; font-size:12px; }
+  .clock .when { font-size:10px; letter-spacing:.14em; text-transform:uppercase; color:var(--dim); }
+  .clock .t { font-weight:700; font-size:20px; line-height:1.3; }
+  .party { background:var(--card); border:1px solid var(--line); padding:8px 10px; margin-bottom:8px; }
+  .party .top { display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap; align-items:center; }
+  .party .steps { display:flex; gap:4px; flex-wrap:wrap; margin-top:6px; }
+  pre { white-space:pre-wrap; font:12px/1.5 inherit; color:var(--dim); margin:8px 0 0; border-left:2px solid var(--line); padding-left:10px; }
+  .good { color:var(--green); } .mid { color:var(--amber); } .bad { color:var(--red); }
+  .err { color:var(--red); min-height:1.4em; }
+  a { color:var(--cyan); }
+  footer { color:var(--dim); font-size:12px; margin-top:28px; border-top:1px solid var(--line); padding-top:10px; }
+  footer p { margin:8px 0; max-width:80ch; }
+  @media (prefers-reduced-motion: reduce) { body::after { display:none; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>HANDOFF // DISCLOSURE OPS</h1>
+    <p class="sub">FINDING IS FAST. THE HANDOFF IS STILL EMAIL. <span id="live" class="bad">● LINK DOWN</span></p>
+  </header>
+  <div class="stats" id="stats"></div>
+
+  <div class="grid">
+    <div>
+      <canvas id="scene" aria-label="Network view: the case at the center, each project a node colored by reachability"></canvas>
+      <div class="chips" id="cases"></div>
+      <form id="newcase">
+        <input id="title" maxlength="80" placeholder="new case title (public board, no details)" required aria-label="Case title">
+        <button>Start clock</button>
+      </form>
+      <div id="err" class="err" role="alert"></div>
+    </div>
+
+    <div id="case" hidden>
+      <h2 style="margin-top:0">CASE <small id="ctitle"></small></h2>
+      <small id="caware"></small>
+      <h2>SAFE clocks <small>v1.0 notification timelines</small></h2>
+      <div class="clocks" id="clocks"></div>
+
+      <h2>Sealed finding <small>never leaves this browser</small></h2>
+      <div id="sealed" class="sub" style="word-break:break-all"></div>
+      <details id="sealbox">
+        <summary class="sub" style="cursor:pointer">seal / verify</summary>
+        <p class="sub" style="margin:8px 0">Hashed here with a random salt. Only the hash and its arrival time are stored. Hand the text and salt to a maintainer later and they can check it.</p>
+        <textarea id="finding" rows="3" placeholder="finding text (not uploaded)" aria-label="Finding text" style="width:100%"></textarea>
+        <form id="sealform" style="flex-wrap:wrap">
+          <input id="salt" placeholder="salt (generated on seal)" autocomplete="off" spellcheck="false" aria-label="Salt">
+          <button id="sealbtn" type="submit">Seal</button>
+          <button id="verifybtn" type="button" class="ghost">Verify</button>
+        </form>
+        <div id="sealmsg" class="sub" role="status"></div>
+      </details>
+    </div>
+  </div>
+
+  <div id="partywrap" hidden>
+    <h2>Parties <small>who needs to know</small></h2>
+    <form id="addparty">
+      <input id="repo" placeholder="add project: owner/name or github url" autocomplete="off" autocapitalize="off" spellcheck="false" required aria-label="GitHub repository">
+      <button id="addbtn">Add</button>
+    </form>
+    <div id="parties"></div>
+  </div>
+
+  <footer>
+    <details>
+      <summary style="cursor:pointer;letter-spacing:.14em">ABOUT / SOURCES</summary>
+      <p><strong>Why.</strong> This fall I reported a security bug and had the fix the same day. Then I spent two weeks finding the right people at other projects with the same pattern: contacts that bounced, projects with no private way in, volunteers with no time. I kept a ledger by hand. This is that ledger.</p>
+      <p><strong>Clocks.</strong> The notification timelines in <a href="https://github.com/OpenSecureAIAlliance/wg-safe/blob/main/SAFE.md" target="_blank" rel="noopener">SAFE v1.0</a>, the Shared AI Findings Exchange at the Open Secure AI Alliance. Personal project. Not affiliated with or endorsed by the Alliance.</p>
+      <p><strong>Levels.</strong> From public GitHub data. L0 unreachable. L1 reachable: private reporting or a security contact. L2 responsive: advisories published. L3, intake at machine speed, cannot be seen from outside.</p>
+      <p><strong>Notes.</strong> Drafted by an open-weight model I run at home, Qwen4-35B with Ben Carman's <a href="https://spellbreak.ai/blog/how-spellbreaker-works/" target="_blank" rel="noopener">Spellbreaker</a> LoRA. No public address: it pulls each job from a Supabase Queue and writes the result back. Notes carry no vulnerability details. A person reads and sends each one.</p>
+      <p><strong>Seal.</strong> A salted SHA-256 commitment made in your browser. It shows you held a finding at a point in time without revealing it. Commit and reveal, not a zero-knowledge proof: it cannot show the finding is real until you reveal it.</p>
+      <p><strong>Post-quantum.</strong> The seal is a hash commitment, which does not rest on the math a quantum computer breaks. The link to the database negotiated a hybrid post-quantum key exchange (X25519MLKEM768) when checked with OpenSSL on 2026-12-10. That is transport only. Nothing here is signed with a post-quantum signature yet.</p>
+      <p>Supabase Builder Day Austin. Postgres, Queues, Realtime.</p>
+    </details>
+  </footer>
+</main>
+
+<script type="module">
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import * as THREE from 'https://esm.sh/three@0.160.0';
+
+const $ = (id) => document.getElementById(id);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const H = 3600e3, D = 24 * H;
+const STEPS = ['identified', 'notified', 'acknowledged', 'fixed'];
+const LEVEL = ['Unreachable', 'Reachable', 'Responsive'];
+const tone = (n) => n >= 2 ? 'good' : n === 1 ? 'mid' : 'bad';
+
+function businessDays(start, n) { // ponytail: weekends only, no holiday calendar
+  const d = new Date(start);
+  while (n > 0) { d.setDate(d.getDate() + 1); if (d.getDay() % 6) n--; }
+  return d;
+}
+const CLOCKS = [
+  ['notify', 'T+0 immediate', 'Notify affected org', (a) => a],
+  ['customers', 'T+72h', 'Notify exposed customers', (a) => new Date(+a + 72 * H)],
+  ['report', 'T+4 business days', 'Preliminary report, confidential', (a) => businessDays(a, 4)],
+  ['advisory', 'T+14d', 'Broader advisory, if warranted', (a) => new Date(+a + 14 * D)],
+  ['factual', 'T+30d', 'Preliminary factual report', (a) => new Date(+a + 30 * D)],
+  ['remediation', 'T+90d', 'Remediation status', (a) => new Date(+a + 90 * D)],
+];
+function span(ms) {
+  const s = Math.abs(ms) / 1000;
+  if (s >= 2 * 86400) return Math.floor(s / 86400) + 'd ' + Math.floor(s % 86400 / 3600) + 'h';
+  const p = (n) => String(Math.floor(n)).padStart(2, '0');
+  return p(s / 3600) + ':' + p(s % 3600 / 60) + ':' + p(s % 60);
+}
+
+const recheck = {};
+let db, cases = [], parties = [], checks = {}, current = localStorage.getItem('case');
+
+async function api(params) {
+  $('err').textContent = '';
+  const res = await fetch('/api/case?' + new URLSearchParams(params), { method: 'POST' });
+  const data = await res.json();
+  if (!res.ok) { $('err').textContent = data.error || 'Something failed.'; return null; }
+  return data;
+}
+
+function drawClocks(c) {
+  const aware = new Date(c.aware_at), now = Date.now();
+  $('clocks').replaceChildren(...CLOCKS.map(([key, when, what, due]) => {
+    const box = el('div', 'clock'), deadline = due(aware), doneAt = c.done[key];
+    box.append(el('div', 'when', when));
+    if (doneAt === 'n/a') {
+      box.append(el('div', 't sub', 'N/A'), el('small', null, 'not applicable to this case'));
+    } else if (doneAt) {
+      const late = new Date(doneAt) - deadline;
+      box.append(el('div', 't good', 'DONE'), el('small', null, key === 'notify' ? span(new Date(doneAt) - aware) + ' after aware' : late > 0 ? span(late) + ' late' : span(late) + ' early'));
+    } else if (key === 'notify') {
+      box.append(el('div', 't bad', span(now - aware)), el('small', null, 'OPEN since aware'));
+    } else {
+      const left = deadline - now;
+      box.append(el('div', 't ' + (left < 0 ? 'bad' : left < D ? 'mid' : ''), (left < 0 ? '-' : '') + span(left)), el('small', null, left < 0 ? 'OVERDUE' : 'remaining'));
+    }
+    box.append(el('div', null, what));
+    if (!c.locked) {
+      const b = el('button', 'ghost' + (doneAt ? ' on' : ''), doneAt ? 'undo' : 'mark done');
+      b.style.marginTop = '8px';
+      b.onclick = () => api({ action: 'milestone', case: c.id, key, ...(doneAt ? { undo: 1 } : {}) });
+      box.append(b);
+    }
+    return box;
+  }));
+}
+
+function drawParties(c) {
+  const rows = parties.filter((p) => p.case_id === c.id);
+  if (!rows.length) return $('parties').replaceChildren(el('p', 'sub', 'NO PARTIES. Add the projects that need to hear about this.'));
+  $('parties').replaceChildren(...rows.map((p) => {
+    const k = checks[p.repo] || {}, s = k.signals || {}, box = el('div', 'party'), top = el('div', 'top');
+    const name = el('a', null, p.repo); name.href = 'https://github.com/' + p.repo; name.target = '_blank'; name.rel = 'noopener';
+    top.append(name, el('strong', tone(k.score), 'L' + (k.score ?? '?') + ' ' + (LEVEL[k.score] || '').toUpperCase()));
+    box.append(top, el('small', null, [
+      'private reporting ' + (s.private_reporting ? 'on' : 'off'),
+      s.contact ? 'security contact listed' : s.policy ? 'policy without a contact' : 'no security policy',
+      (s.advisories || 0) + ' advisories published',
+    ].join(' · ')));
+    const steps = el('div', 'steps'), at = STEPS.indexOf(p.status);
+    STEPS.forEach((st, i) => {
+      const b = el('button', 'ghost' + (i <= at ? ' on' : ''), (i <= at ? '✓ ' : '') + st);
+      b.disabled = c.locked;
+      b.onclick = () => api({ action: 'status', case: c.id, repo: p.repo, status: st });
+      steps.append(b);
+    });
+    box.append(steps);
+    const fix = el('div'); fix.style.marginTop = '6px';
+    if (p.fix_url) {
+      const a = el('a', null, p.fix_url.replace('https://github.com/', '')); a.href = p.fix_url; a.target = '_blank'; a.rel = 'noopener';
+      const label = { open: ['FIX OPEN · not merged', 'mid'], closed: ['FIX CLOSED · not merged', 'bad'], merged: ['MERGED · NOT IN A RELEASE' + (p.fix_tag ? ' (latest ' + p.fix_tag + ')' : ''), 'mid'], released: ['SHIPPED in ' + p.fix_tag, 'good'] }[p.fix_state] || ['?', 'sub'];
+      fix.append(el('strong', label[1], label[0] + ' '), a);
+    } else if (!c.locked) {
+      const f = el('form'), i = el('input'), b = el('button', 'ghost', 'track fix');
+      i.placeholder = 'fix PR or commit url'; i.setAttribute('aria-label', 'Fix URL for ' + p.repo); f.style.margin = '0'; f.append(i, b);
+      f.onsubmit = (e) => { e.preventDefault(); api({ action: 'fix', case: c.id, repo: p.repo, url: i.value }); };
+      fix.append(f);
+    }
+    box.append(fix);
+    const note = el('details'), sum = el('summary', 'sub', k.handoff_status === 'ready' ? 'first-contact note · TEMPLATE, drafted on-prem · not a claim that a finding exists' : 'first-contact note · ' + (k.handoff_status || 'queued').toUpperCase() + ' · waiting on the home GPU');
+    sum.style.cssText = 'cursor:pointer;margin-top:8px';
+    note.append(sum); if (k.handoff) note.append(el('pre', null, k.handoff));
+    note.open = !!k.handoff && rows.length < 4;
+    if (!c.locked) box.append(note);
+    return box;
+  }));
+}
+
+function draw() {
+  $('cases').replaceChildren(...cases.map((c) => {
+    const chip = el('div', 'chip' + (c.id === current ? ' on' : ''), c.title);
+    chip.onclick = () => { current = c.id; localStorage.setItem('case', c.id); draw(); };
+    return chip;
+  }));
+  const c = cases.find((x) => x.id === current) || cases.find((x) => x.locked) || cases[0];
+  $('case').hidden = !c; $('partywrap').hidden = !c;
+  drawStats(); scene.update(c ? parties.filter((p) => p.case_id === c.id) : [], checks);
+  if (!c) return;
+  current = c.id;
+  $('ctitle').textContent = c.title;
+  $('caware').textContent = 'T0 ' + new Date(c.aware_at).toLocaleString() + (c.locked ? ' · reference case, read only' : '');
+  $('addparty').hidden = c.locked;
+  $('sealed').textContent = c.commitment ? 'SEALED ' + new Date(c.sealed_at).toLocaleString() + ' · sha256 ' + c.commitment : 'NOT SEALED';
+  $('sealbtn').hidden = !!c.commitment || c.locked;
+  drawClocks(c); drawParties(c);
+  if (Date.now() - (recheck[c.id] || 0) > 60000) { recheck[c.id] = Date.now(); fetch('/api/case?action=refresh&case=' + c.id, { method: 'POST' }); }
+}
+
+async function load() {
+  const [a, b, k] = await Promise.all([
+    db.from('cases').select('*').order('created_at', { ascending: false }).limit(60),
+    db.from('case_parties').select('*').order('updated_at').limit(1000),
+    db.from('checks').select('*').limit(1000),
+  ]);
+  cases = a.data || []; parties = b.data || []; checks = Object.fromEntries((k.data || []).map((r) => [r.repo, r]));
+  draw();
+}
+
+$('newcase').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const row = await api({ action: 'create', title: $('title').value });
+  if (row) { current = row.id; localStorage.setItem('case', row.id); $('title').value = ''; load(); }
+});
+$('addparty').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  $('addbtn').disabled = true;
+  if (await api({ action: 'add', case: current, repo: $('repo').value })) { $('repo').value = ''; load(); }
+  $('addbtn').disabled = false;
+});
+
+
+function drawStats() {
+  const ks = Object.values(checks), n = (f) => ks.filter(f).length;
+  const cells = [
+    [cases.length, 'CASES'], [parties.length, 'PARTIES'], [n((k) => k.score === 0), 'L0 UNREACHABLE', 'bad'],
+    [parties.filter((p) => p.status !== 'identified').length, 'NOTIFIED', 'good'],
+    [parties.filter((p) => p.fix_state === 'released').length + '/' + parties.filter((p) => p.fix_url).length, 'FIXES SHIPPED'],
+    [n((k) => k.handoff_status === 'ready'), 'NOTES DRAFTED'], [n((k) => k.handoff_status !== 'ready'), 'IN QUEUE', 'mid'],
+  ];
+  $('stats').replaceChildren(...cells.map(([v, label, cls]) => { const d = el('div', 'stat'); d.append(el('b', v ? cls : null, v), el('span', null, label)); return d; }));
+}
+
+// Network view. Center = the case. Each node = a project, colored by reachability. A pulse runs along a link once notified.
+const scene = (() => {
+  const noop = { update() {} };
+  try {
+    const canvas = $('scene'), still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+    const world = new THREE.Scene(), cam = new THREE.PerspectiveCamera(45, 2, 0.1, 100);
+    cam.position.set(0, 0.6, 6.2);
+    const group = new THREE.Group(), nodes = new THREE.Group(); world.add(group); group.add(nodes);
+    group.add(new THREE.LineSegments(new THREE.WireframeGeometry(new THREE.IcosahedronGeometry(2.3, 2)), new THREE.LineBasicMaterial({ color: 0x1b6a55, transparent: true, opacity: 0.35 })));
+    group.add(new THREE.Mesh(new THREE.SphereGeometry(0.16, 20, 20), new THREE.MeshBasicMaterial({ color: 0x2dffb0 })));
+    const COLORS = [0xff4d5e, 0xffc14d, 0x2dffb0];
+    let pulses = [];
+    const fit = () => { const w = canvas.clientWidth, h = canvas.clientHeight; renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); };
+    addEventListener('resize', fit); fit();
+    function update(rows, checks) {
+      nodes.clear(); pulses = [];
+      rows.forEach((p, i) => {
+        const y = rows.length === 1 ? 0 : 1 - (i / (rows.length - 1)) * 2, r = Math.sqrt(1 - y * y), a = i * 2.39996;
+        const pos = new THREE.Vector3(Math.cos(a) * r, y, Math.sin(a) * r).multiplyScalar(2.3);
+        const level = (checks[p.repo] || {}).score, color = COLORS[level] ?? 0x5d8c7f, told = p.status !== 'identified';
+        const dot = new THREE.Mesh(new THREE.SphereGeometry(0.11, 16, 16), new THREE.MeshBasicMaterial({ color })); dot.position.copy(pos); nodes.add(dot);
+        nodes.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), pos]), new THREE.LineBasicMaterial({ color: told ? 0x35d6ff : 0x123a31, transparent: true, opacity: told ? 0.9 : 0.6 })));
+        if (told) { const m = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 8), new THREE.MeshBasicMaterial({ color: 0xffffff })); nodes.add(m); pulses.push({ m, pos, off: i * 0.37, back: p.status !== 'notified' }); }
+      });
+    }
+    const frame = (ms) => {
+      if (!still) group.rotation.y = ms / 9000;
+      for (const p of pulses) { let t = (ms / 1600 + p.off) % 1; if (p.back) t = 1 - t; p.m.position.copy(p.pos).multiplyScalar(t); }
+      renderer.render(world, cam); requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+    return { update };
+  } catch (e) { console.warn('3d view off', e); $('scene').hidden = true; return noop; }
+})();
+
+async function commit(text, salt) {
+  const bytes = new TextEncoder().encode(salt + '\n' + text);
+  return [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+$('sealform').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const text = $('finding').value;
+  if (text.trim().length < 10) return void ($('sealmsg').textContent = 'Write the finding first (it stays here).');
+  const salt = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
+  if (await api({ action: 'seal', case: current, commitment: await commit(text, salt) })) {
+    $('salt').value = salt;
+    $('sealmsg').textContent = 'Sealed. Save this salt with your exact text. Without both, nobody can verify it, including you.';
+    load();
+  }
+});
+$('verifybtn').addEventListener('click', async () => {
+  const c = cases.find((x) => x.id === current);
+  if (!c || !c.commitment) return void ($('sealmsg').textContent = 'This case has no seal yet.');
+  const ok = (await commit($('finding').value, $('salt').value.trim())) === c.commitment;
+  $('sealmsg').textContent = ok ? '✓ Match. This is the text that was sealed ' + new Date(c.sealed_at).toLocaleString() + '.' : '✕ No match. The text or the salt differs from what was sealed.';
+  $('sealmsg').className = ok ? 'good' : 'bad';
+});
+
+const cfg = await (await fetch('/api/config')).json();
+db = createClient(cfg.url, cfg.anon);
+await load();
+let t; const soon = () => { clearTimeout(t); t = setTimeout(load, 150); };
+db.channel('ledger')
+  .on('postgres_changes', { event: '*', schema: 'public', table: 'cases' }, soon)
+  .on('postgres_changes', { event: '*', schema: 'public', table: 'case_parties' }, soon)
+  .on('postgres_changes', { event: '*', schema: 'public', table: 'checks' }, soon)
+  .subscribe((s) => { const up = s === 'SUBSCRIBED'; $('live').textContent = up ? '● LIVE' : '● LINK DOWN'; $('live').className = up ? 'good' : 'bad'; });
+setInterval(() => { const c = cases.find((x) => x.id === current); if (c) drawClocks(c); }, 1000);
+</script>
+</body>
+</html>
