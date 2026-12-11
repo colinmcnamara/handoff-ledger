@@ -112,6 +112,14 @@
     </div>
   </div>
 
+  <div id="fileswrap" hidden>
+    <h2>Encrypted artifacts <small>patches and samples that cannot go through GitHub</small></h2>
+    <p class="sub" style="font-size:12px;margin:0 0 6px">Encrypted in this browser with AES-256-GCM before upload. Supabase Storage holds only ciphertext. The key is shown once and never sent to the server.</p>
+    <input id="fileinput" type="file" aria-label="Attach an encrypted file" style="width:100%">
+    <div id="filemsg" class="sub" role="status" style="word-break:break-all;margin:6px 0"></div>
+    <div id="files"></div>
+  </div>
+
   <div id="timelinewrap" hidden>
     <h2>Timeline <small>clocks met, seals, and every handoff attempt</small></h2>
     <div id="timeline" class="sub" style="font-size:12px"></div>
@@ -126,7 +134,7 @@
     <div id="parties"></div>
   </div>
 
-  <p style="margin:26px 0 0;font-size:12px;border:1px solid var(--line);padding:8px 10px;color:var(--dim)"><strong style="color:var(--green);letter-spacing:.14em">BUILT ON SUPABASE</strong> · Postgres with row level security (anyone reads, only the server writes) · Queues (pgmq): a trigger enqueues, a worker on my own machine pulls · Realtime Postgres Changes: every panel updates live · Realtime Presence: the watching count · Realtime Broadcast: the ping button · database functions as the worker's API · <strong style="color:var(--cyan)">AGENTS:</strong> an MCP server at /api/mcp lets a coding agent report its fix, and the ledger checks it against GitHub</p>
+  <p style="margin:26px 0 0;font-size:12px;border:1px solid var(--line);padding:8px 10px;color:var(--dim)"><strong style="color:var(--green);letter-spacing:.14em">BUILT ON SUPABASE</strong> · Postgres with row level security (anyone reads, only the server writes) · Queues (pgmq): a trigger enqueues, a worker on my own machine pulls · Realtime Postgres Changes: every panel updates live · Realtime Presence: the watching count · Realtime Broadcast: the ping button · Auth (anonymous sign-in): a case you open is yours alone to edit · Storage: a private bucket of browser-encrypted patches and samples · database functions as the worker's API · <strong style="color:var(--cyan)">AGENTS:</strong> an MCP server at /api/mcp lets a coding agent report its fix, and the ledger checks it against GitHub</p>
 
   <div id="tour" hidden role="dialog" aria-label="Walkthrough" style="position:fixed;left:0;right:0;bottom:0;z-index:10;background:#06110e;border-top:2px solid var(--green);padding:12px 14px;box-shadow:0 -10px 40px rgba(0,0,0,.7)">
     <div style="max-width:860px;margin:0 auto">
@@ -184,7 +192,7 @@ function span(ms) {
 }
 
 const recheck = {};
-let events = [], agents = [], watchers = [], drill = null;
+let events = [], agents = [], watchers = [], drill = null, files = [];
 let db, cases = [], parties = [], checks = {}, current = localStorage.getItem('case');
 
 let me = null, token = null;
@@ -278,6 +286,46 @@ function drawTimeline(c) {
   }));
 }
 
+const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+const unhex = (h) => new Uint8Array((h.match(/../g) || []).map((x) => parseInt(x, 16)));
+function drawFiles(c) {
+  const mine = files.filter((f) => f.case_id === c.id), owner = !!c.owner && c.owner === me;
+  $('fileswrap').hidden = !owner && !mine.length; $('fileinput').hidden = !owner;
+  $('files').replaceChildren(...mine.map((f) => {
+    const row = el('div', 'party'), b = el('button', 'ghost', 'decrypt and download'); b.type = 'button';
+    row.append(el('strong', null, f.name), el('small', null, '  ' + f.size.toLocaleString() + ' bytes of ciphertext · sha256 ' + f.sha256.slice(0, 16) + '… · ' + new Date(f.created_at).toLocaleString()), el('div'));
+    b.onclick = async () => {
+      const key = prompt('Key for ' + f.name + ' (64 hex characters, from the sender)'); if (!key) return;
+      try {
+        const { data, error } = await db.storage.from('artifacts').download(f.path); if (error) throw error;
+        const buf = new Uint8Array(await data.arrayBuffer());
+        const k = await crypto.subtle.importKey('raw', unhex(key.trim()), 'AES-GCM', false, ['decrypt']);
+        const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: buf.slice(0, 12) }, k, buf.slice(12));
+        const a = el('a'); a.href = URL.createObjectURL(new Blob([plain])); a.download = f.name; a.click(); URL.revokeObjectURL(a.href);
+        $('filemsg').textContent = 'Decrypted ' + f.name + ' in this browser.';
+      } catch (e) { $('filemsg').textContent = 'Could not decrypt. Wrong key, or the file is gone.'; }
+    };
+    row.lastChild.append(b); return row;
+  }));
+}
+$('fileinput').addEventListener('change', async () => {
+  const file = $('fileinput').files[0], c = cases.find((x) => x.id === current); if (!file || !c || !me) return;
+  try {
+    if (file.size > 2000000) throw new Error('Keep it under 2 MB.');
+    const name = file.name.replace(/[^A-Za-z0-9 ._-]/g, '_').slice(0, 80) || 'file';
+    const raw = crypto.getRandomValues(new Uint8Array(32)), iv = crypto.getRandomValues(new Uint8Array(12));
+    const k = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt']);
+    const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, k, await file.arrayBuffer()));
+    const blob = new Uint8Array(12 + ct.length); blob.set(iv); blob.set(ct, 12);
+    const path = me + '/' + c.id + '/' + crypto.randomUUID() + '.bin';
+    $('filemsg').textContent = 'Uploading ciphertext…';
+    const { error } = await db.storage.from('artifacts').upload(path, new Blob([blob], { type: 'application/octet-stream' })); if (error) throw error;
+    const ok = await api({ action: 'file', case: c.id, path, name, size: blob.length, sha256: hex(await crypto.subtle.digest('SHA-256', blob)) });
+    if (ok) { $('filemsg').textContent = 'Uploaded. KEY (shown once, give it to the recipient another way): ' + hex(raw); $('filemsg').className = 'good'; load(); }
+  } catch (e) { $('filemsg').textContent = 'Upload failed: ' + (e.message || e); $('filemsg').className = 'bad'; }
+  $('fileinput').value = '';
+});
+
 function drawParties(c) {
   if (document.activeElement && $('parties').contains(document.activeElement) && document.activeElement.tagName !== 'BUTTON') return;
   const openNotes = new Set([...$('parties').querySelectorAll('.party')].filter((b) => b.querySelector('details.note[open]')).map((b) => b.dataset.repo));
@@ -315,7 +363,7 @@ function drawParties(c) {
     }
     if (!ro(c)) {
       const f = el('form'), ch = el('select'), out = el('select'), b = el('button', 'ghost', 'log attempt');
-      ['private advisory', 'security contact', 'email', 'public issue', 'in person', 'other'].forEach((x) => ch.append(el('option', null, x)));
+      ['private advisory', 'security contact', 'email', 'slack', 'public issue', 'pull request', 'in person', 'other'].forEach((x) => ch.append(el('option', null, x)));
       ['sent', 'bounced', 'no reply yet', 'acknowledged', 'no private channel'].forEach((x) => out.append(el('option', null, x)));
       ch.setAttribute('aria-label', 'Channel tried for ' + p.repo); out.setAttribute('aria-label', 'Outcome for ' + p.repo);
       [ch, out].forEach((x) => { x.style.cssText = 'flex:1;min-width:0;padding:4px;font:inherit;background:#050c0a;color:var(--ink);border:1px solid var(--line)'; });
@@ -377,7 +425,7 @@ function draw() {
   $('addparty').hidden = ro(c);
   $('sealed').textContent = c.commitment ? 'SEALED ' + new Date(c.sealed_at).toLocaleString() + ' · sha256 ' + c.commitment : 'NOT SEALED';
   $('sealbtn').hidden = !!c.commitment || ro(c);
-  drawClocks(c); drawParties(c); drawMarket(c); drawTimeline(c);
+  drawClocks(c); drawParties(c); drawMarket(c); drawTimeline(c); drawFiles(c);
   if (Date.now() - (recheck[c.id] || 0) > 60000) { recheck[c.id] = Date.now(); fetch('/api/case?action=refresh&case=' + c.id, { method: 'POST' }); }
 }
 
@@ -400,14 +448,16 @@ function feed() {
 }
 
 async function load() {
-  const [a, b, k, ev, ag, wa] = await Promise.all([
+  const [a, b, k, ev, ag, wa, fl] = await Promise.all([
     db.from('cases').select('*').order('created_at', { ascending: false }).limit(60),
     db.from('case_parties').select('*').order('updated_at').limit(1000),
     db.from('checks').select('*').limit(1000),
     db.from('case_events').select('*').order('at', { ascending: false }).limit(500),
     db.from('agents').select('*').order('created_at', { ascending: false }).limit(200),
     db.from('case_watchers').select('*').limit(1000),
+    db.from('case_files').select('*').order('created_at', { ascending: false }).limit(300),
   ]);
+  files = (fl && fl.data) || [];
   agents = (ag && ag.data) || []; watchers = (wa && wa.data) || [];
   events = (ev && ev.data) || [];
   feed();
@@ -625,6 +675,7 @@ chan
   .on('postgres_changes', { event: '*', schema: 'public', table: 'checks' }, soon)
   .on('postgres_changes', { event: '*', schema: 'public', table: 'case_events' }, soon)
   .on('postgres_changes', { event: '*', schema: 'public', table: 'case_watchers' }, soon)
+  .on('postgres_changes', { event: '*', schema: 'public', table: 'case_files' }, soon)
   .on('broadcast', { event: 'ping' }, ({ payload }) => { const r = payload && payload.repo; if (typeof r !== 'string' || !REPO.test(r)) return; scene.flash(r); $('ticker').textContent = '> ' + new Date().toLocaleTimeString() + '  someone in the room pinged ' + r; })
   .on('presence', { event: 'sync' }, () => { watching = Object.keys(chan.presenceState()).length; draw(); })
   .subscribe((s) => { const up = s === 'SUBSCRIBED'; if (up) chan.track({ at: Date.now() }); $('live').textContent = up ? '● LIVE' : '● LINK DOWN'; $('live').className = up ? 'good' : 'bad'; });

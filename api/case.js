@@ -145,7 +145,7 @@ module.exports = async (req, res) => {
     }
     if (q.action === 'event') {
       const repo = parseRepo(q.repo);
-      const CH = ['private advisory', 'security contact', 'email', 'public issue', 'in person', 'other'], OUT = ['sent', 'bounced', 'no reply yet', 'acknowledged', 'no private channel'];
+      const CH = ['private advisory', 'security contact', 'email', 'slack', 'public issue', 'pull request', 'in person', 'other'], OUT = ['sent', 'bounced', 'no reply yet', 'acknowledged', 'no private channel'];
       if (!repo || !CH.includes(q.channel) || !OUT.includes(q.outcome)) return bad(res, 'Pick a channel and an outcome.');
       const party = await db(`case_parties?case_id=eq.${c.id}&repo=eq.${encodeURIComponent(repo)}&select=repo`);
       if (!party.length) return bad(res, 'That project is not on this case.');
@@ -159,6 +159,14 @@ module.exports = async (req, res) => {
       if (!rows.some((r) => r.repo === repo) || (on && !rows.some((r) => r.repo === on))) return bad(res, 'Both projects must be on this case.');
       if (on && rows.some((r) => r.repo === on && r.waits_on === repo)) return bad(res, 'That would make a loop.');
       await db(`case_parties?case_id=eq.${c.id}&repo=eq.${encodeURIComponent(repo)}`, 'PATCH', { waits_on: on });
+      return res.json({ ok: true });
+    }
+    if (q.action === 'file') { // record an encrypted upload. Only the case owner, only inside their own folder.
+      const uid = await uidOf(req);
+      if (!uid || c.owner !== uid) return bad(res, 'Only the person who opened this case can attach files.', 403);
+      const size = Number(q.size);
+      if (!new RegExp(`^${uid}/${c.id}/[0-9a-f-]{36}\\.bin$`).test(q.path || '') || !/^[A-Za-z0-9 ._-]{1,80}$/.test(q.name || '') || !/^[0-9a-f]{64}$/.test(q.sha256 || '') || !Number.isInteger(size) || size < 1 || size > 2200000) return bad(res, 'Bad file record.');
+      await db('case_files', 'POST', { case_id: c.id, path: q.path, name: q.name, size, sha256: q.sha256 });
       return res.json({ ok: true });
     }
     if (q.action === 'seal') {

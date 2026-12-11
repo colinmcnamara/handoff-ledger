@@ -19,7 +19,7 @@ const caseApi = require('./case.js');
 const WRITES = {
   add_party: ['add', 'Add a GitHub project that needs to know to a case. Its reachability is checked from public GitHub data.', { repo: 'owner/name' }],
   set_status: ['status', 'Set where a project stands on a case.', { repo: 'owner/name', status: 'identified | notified | acknowledged | fixed' }],
-  log_attempt: ['event', 'Log a contact attempt. Channel type and outcome only: never an address or message text.', { repo: 'owner/name', channel: 'private advisory | security contact | email | public issue | in person | other', outcome: 'sent | bounced | no reply yet | acknowledged | no private channel' }],
+  log_attempt: ['event', 'Log a contact attempt. Channel type and outcome only: never an address or message text.', { repo: 'owner/name', channel: 'private advisory | security contact | email | slack | public issue | pull request | in person | other', outcome: 'sent | bounced | no reply yet | acknowledged | no private channel' }],
   report_fix: ['fix', 'Report the fix for a project as a GitHub pull request or commit URL. The ledger reads its real state from GitHub: open, merged, or shipped in a release.', { repo: 'owner/name', url: 'GitHub PR or commit URL' }],
   verify_milestone: ['evidence', 'Back a SAFE clock milestone with evidence. A published GitHub advisory URL verifies notify and advisory; a release tag URL verifies remediation. The time is read from GitHub.', { key: 'notify | advisory | remediation', url: 'GitHub advisory or release URL' }],
   wait_on: ['link', 'Record that one project cannot ship until another project on the same case has shipped. Use on=none to clear.', { repo: 'owner/name', on: 'owner/name or none' }],

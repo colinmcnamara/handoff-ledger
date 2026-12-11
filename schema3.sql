@@ -3,7 +3,7 @@ create table if not exists public.case_events (
   id bigint generated always as identity primary key,
   case_id uuid not null references public.cases on delete cascade,
   repo text not null,
-  channel text not null check (channel in ('private advisory','security contact','email','public issue','in person','other')),
+  channel text not null check (channel in ('private advisory','security contact','email','slack','public issue','pull request','in person','other')),
   outcome text not null check (outcome in ('sent','bounced','no reply yet','acknowledged','no private channel')),
   at timestamptz not null default now()
 );
