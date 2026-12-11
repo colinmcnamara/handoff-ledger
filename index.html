@@ -626,7 +626,7 @@ chan
   .on('postgres_changes', { event: '*', schema: 'public', table: 'case_events' }, soon)
   .on('postgres_changes', { event: '*', schema: 'public', table: 'case_watchers' }, soon)
   .on('broadcast', { event: 'ping' }, ({ payload }) => { const r = payload && payload.repo; if (typeof r !== 'string' || !REPO.test(r)) return; scene.flash(r); $('ticker').textContent = '> ' + new Date().toLocaleTimeString() + '  someone in the room pinged ' + r; })
-  .on('presence', { event: 'sync' }, () => { watching = Object.keys(chan.presenceState()).length; drawStats(); })
+  .on('presence', { event: 'sync' }, () => { watching = Object.keys(chan.presenceState()).length; draw(); })
   .subscribe((s) => { const up = s === 'SUBSCRIBED'; if (up) chan.track({ at: Date.now() }); $('live').textContent = up ? '● LIVE' : '● LINK DOWN'; $('live').className = up ? 'good' : 'bad'; });
 } catch (e) { console.error(e); $('err').textContent = 'Could not reach the ledger. Reload to try again.'; $('live').textContent = '● LINK DOWN'; $('live').className = 'bad'; }
 let down = false; addEventListener('pointerdown', () => { down = true; }); addEventListener('pointerup', () => { setTimeout(() => { down = false; }, 300); });
