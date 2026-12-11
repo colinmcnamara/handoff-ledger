@@ -36,3 +36,7 @@ The live site stays up as a read-mostly demo. The queue worker is stopped, so ne
 ## Limits
 
 No sign-in yet: anyone can edit an unlocked case, and titles are public. Fix tracking looks at the latest release only. Business days skip weekends, not holidays.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
