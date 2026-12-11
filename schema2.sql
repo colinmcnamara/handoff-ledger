@@ -33,3 +33,6 @@ alter table public.case_parties add column if not exists fix_checked_at timestam
 
 -- What the finding would fetch by channel, in USD. The case owner's own estimate.
 alter table public.cases add column if not exists value jsonb not null default '{}';
+
+-- Evidence per milestone: { key: { url, source, verified } }. Verified means the time came from GitHub, not from a person.
+alter table public.cases add column if not exists evidence jsonb not null default '{}';

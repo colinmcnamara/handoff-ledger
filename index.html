@@ -54,13 +54,15 @@
 <main>
   <header>
     <h1>HANDOFF // DISCLOSURE OPS</h1>
-    <p class="sub">FINDING IS FAST. THE HANDOFF IS STILL EMAIL. <span id="live" class="bad">● LINK DOWN</span></p>
+    <p class="sub">FINDING IS FAST. THE HANDOFF IS STILL EMAIL. <span id="live" class="mid">● CONNECTING</span></p>
   </header>
+  <p style="margin:10px 0 0;font-size:15px;max-width:75ch">When someone finds a security bug in open source, this tracks who has to be told, by when, and whether the fix shipped. Start a case, or look at the real one below.</p>
   <div class="stats" id="stats"></div>
 
   <div class="grid">
     <div>
-      <canvas id="scene" aria-label="Network view: the case at the center, each project a node colored by reachability"></canvas>
+      <canvas id="scene" role="img" aria-label="Network view: the case at the center, each project a node colored by reachability"></canvas>
+      <small style="display:block;margin-top:4px"><span class="bad">●</span> L0 unreachable <span class="mid">●</span> L1 reachable <span class="good">●</span> L2 responsive · white pulse = notified</small>
       <div class="chips" id="cases"></div>
       <form id="newcase">
         <input id="title" maxlength="80" placeholder="new case title (public board, no details)" required aria-label="Case title">
@@ -115,6 +117,7 @@
       <p><strong>Notes.</strong> Drafted by an open-weight model I run at home, Qwen4-35B with Ben Carman's <a href="https://spellbreak.ai/blog/how-spellbreaker-works/" target="_blank" rel="noopener">Spellbreaker</a> LoRA. No public address: it pulls each job from a Supabase Queue and writes the result back. Notes carry no vulnerability details. A person reads and sends each one.</p>
       <p><strong>Seal.</strong> A salted SHA-256 commitment made in your browser. It shows you held a finding at a point in time without revealing it. Commit and reveal, not a zero-knowledge proof: it cannot show the finding is real until you reveal it.</p>
       <p><strong>Post-quantum.</strong> The seal is a hash commitment, which does not rest on the math a quantum computer breaks. The link to the database negotiated a hybrid post-quantum key exchange (X25519MLKEM768) when checked with OpenSSL on 2026-12-10. That is transport only. Nothing here is signed with a post-quantum signature yet.</p>
+      <p><strong>For agents.</strong> A read-only MCP server is at <code>https://handoff.colinmcnamara.com/api/mcp</code>: list cases, read one, check a repo's reachability.</p>
       <p>Supabase Builder Day Austin. Postgres, Queues, Realtime.</p>
     </details>
   </footer>
@@ -179,11 +182,19 @@ function drawClocks(c) {
       box.append(el('div', 't ' + (left < 0 ? 'bad' : left < D ? 'mid' : ''), (left < 0 ? '-' : '') + span(left)), el('small', null, left < 0 ? 'OVERDUE' : 'remaining'));
     }
     box.append(el('div', null, what));
+    const ev = (c.evidence || {})[key];
+    if (ev) { const a = el('a', null, 'VERIFIED · ' + ev.source); a.href = ev.url; a.target = '_blank'; a.rel = 'noopener'; a.className = 'good'; a.style.cssText = 'display:block;font-size:11px;margin-top:4px'; box.append(a); }
+    else if (doneAt && doneAt !== 'n/a') box.append(Object.assign(el('small', 'mid', 'ATTESTED · no evidence linked'), { style: 'display:block;margin-top:4px' }));
     if (!c.locked) {
       const b = el('button', 'ghost' + (doneAt ? ' on' : ''), doneAt ? 'undo' : 'mark done');
       b.style.marginTop = '8px';
       b.onclick = () => api({ action: 'milestone', case: c.id, key, ...(doneAt ? { undo: 1 } : {}) });
       box.append(b);
+      if (!ev && ['notify', 'advisory', 'remediation'].includes(key)) {
+        const v = el('button', 'ghost', 'verify'); v.style.cssText = 'margin:8px 0 0 4px';
+        v.onclick = () => { const url = prompt(key === 'remediation' ? 'GitHub release tag URL' : 'Published GitHub advisory URL'); if (url) api({ action: 'evidence', case: c.id, key, url }); };
+        box.append(v);
+      }
     }
     return box;
   }));
@@ -251,7 +262,7 @@ function drawParties(c) {
 
 function draw() {
   $('cases').replaceChildren(...cases.map((c) => {
-    const chip = el('div', 'chip' + (c.id === current ? ' on' : ''), c.title);
+    const chip = el('button', 'chip' + (c.id === current ? ' on' : ''), c.title); chip.type = 'button'; chip.style.cssText = 'font-weight:400;letter-spacing:0;text-transform:none;background:transparent';
     chip.onclick = () => { current = c.id; localStorage.setItem('case', c.id); draw(); };
     return chip;
   }));
@@ -295,7 +306,7 @@ $('addparty').addEventListener('submit', async (e) => {
 function drawStats() {
   const ks = Object.values(checks), n = (f) => ks.filter(f).length;
   const cells = [
-    [cases.length, 'CASES'], [parties.length, 'PARTIES'], [n((k) => k.score === 0), 'L0 UNREACHABLE', 'bad'],
+    [watching, 'WATCHING NOW', 'good'], [cases.length, 'CASES'], [parties.length, 'PARTIES'], [n((k) => k.score === 0), 'L0 UNREACHABLE', 'bad'],
     [parties.filter((p) => p.status !== 'identified').length, 'NOTIFIED', 'good'],
     [parties.filter((p) => p.fix_state === 'released').length + '/' + parties.filter((p) => p.fix_url).length, 'FIXES SHIPPED'],
     [n((k) => k.handoff_status === 'ready'), 'NOTES DRAFTED'], [n((k) => k.handoff_status !== 'ready'), 'IN QUEUE', 'mid'],
@@ -362,16 +373,22 @@ $('verifybtn').addEventListener('click', async () => {
   $('sealmsg').className = ok ? 'good' : 'bad';
 });
 
+let watching = 0;
+try {
 const cfg = await (await fetch('/api/config')).json();
 db = createClient(cfg.url, cfg.anon);
 await load();
 let t; const soon = () => { clearTimeout(t); t = setTimeout(load, 150); };
-db.channel('ledger')
+const chan = db.channel('ledger', { config: { presence: { key: crypto.randomUUID() } } });
+chan
   .on('postgres_changes', { event: '*', schema: 'public', table: 'cases' }, soon)
   .on('postgres_changes', { event: '*', schema: 'public', table: 'case_parties' }, soon)
   .on('postgres_changes', { event: '*', schema: 'public', table: 'checks' }, soon)
-  .subscribe((s) => { const up = s === 'SUBSCRIBED'; $('live').textContent = up ? '● LIVE' : '● LINK DOWN'; $('live').className = up ? 'good' : 'bad'; });
-setInterval(() => { const c = cases.find((x) => x.id === current); if (c) drawClocks(c); }, 1000);
+  .on('presence', { event: 'sync' }, () => { watching = Object.keys(chan.presenceState()).length; drawStats(); })
+  .subscribe((s) => { const up = s === 'SUBSCRIBED'; if (up) chan.track({ at: Date.now() }); $('live').textContent = up ? '● LIVE' : '● LINK DOWN'; $('live').className = up ? 'good' : 'bad'; });
+} catch (e) { console.error(e); $('err').textContent = 'Could not reach the ledger. Reload to try again.'; $('live').textContent = '● LINK DOWN'; $('live').className = 'bad'; }
+let down = false; addEventListener('pointerdown', () => { down = true; }); addEventListener('pointerup', () => { setTimeout(() => { down = false; }, 300); });
+setInterval(() => { const c = cases.find((x) => x.id === current); if (c && !down) drawClocks(c); }, 1000);
 </script>
 </body>
 </html>

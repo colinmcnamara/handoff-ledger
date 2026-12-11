@@ -40,6 +40,32 @@ async function fixState(url) {
   }
   return { state: 'merged', tag: tag || null };
 }
+// Evidence for a milestone. Only GitHub is read, so this cannot be pointed at arbitrary hosts.
+// advisory URL -> notify = advisory created_at, advisory = published_at.  release URL -> remediation = release published_at.
+const ADVISORY = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/security\/advisories\/(GHSA-[a-z0-9]{4}-[a-z0-9]{4}-[a-z0-9]{4})$/i;
+const RELEASE = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/releases\/tag\/([\w.+-]{1,80})$/;
+async function evidenceTime(key, url) {
+  let m = ADVISORY.exec(url);
+  if (m && (key === 'notify' || key === 'advisory')) {
+    const a = await gh(`/repos/${m[1]}/security-advisories/${m[2]}`);
+    if (!a.body || a.body.state !== 'published') return null;
+    return { at: key === 'notify' ? a.body.created_at : a.body.published_at, source: key === 'notify' ? 'GitHub advisory, created' : 'GitHub advisory, published' };
+  }
+  m = RELEASE.exec(url);
+  if (m && key === 'remediation') {
+    const r = await gh(`/repos/${m[1]}/releases/tags/${encodeURIComponent(m[2])}`);
+    if (!r.body || r.body.draft) return null;
+    return { at: r.body.published_at, source: 'GitHub release ' + m[2] };
+  }
+  return null;
+}
+async function verify(c, key, url) {
+  const e = await evidenceTime(key, url);
+  if (!e || !e.at) return false;
+  await db(`cases?id=eq.${c.id}`, 'PATCH', { done: { ...c.done, [key]: e.at }, evidence: { ...c.evidence, [key]: { url, source: e.source, verified: true } } });
+  return true;
+}
+
 async function syncFix(caseId, repo, url) {
   const f = await fixState(url);
   if (!f) return false;
@@ -92,14 +118,20 @@ module.exports = async (req, res) => {
     if (q.action === 'milestone') {
       if (!MILESTONES.includes(q.key)) return bad(res, 'Bad milestone.');
       const done = { ...c.done };
+      const evidence = { ...c.evidence }; delete evidence[q.key];
       if (q.undo) delete done[q.key]; else done[q.key] = new Date().toISOString();
-      await db(`cases?id=eq.${c.id}`, 'PATCH', { done });
+      await db(`cases?id=eq.${c.id}`, 'PATCH', { done, evidence });
       return res.json({ ok: true });
     }
     if (q.action === 'value') {
       const usd = Number(q.usd);
       if (!['direct', 'bounty', 'broker', 'criminal'].includes(q.key) || !Number.isInteger(usd) || usd < 0 || usd > 1e9) return bad(res, 'Enter whole dollars.');
       await db(`cases?id=eq.${c.id}`, 'PATCH', { value: { ...c.value, [q.key]: usd } });
+      return res.json({ ok: true });
+    }
+    if (q.action === 'evidence') {
+      if (!MILESTONES.includes(q.key)) return bad(res, 'Bad milestone.');
+      if (!(await verify(c, q.key, String(q.url || '').trim()))) return bad(res, 'Could not verify. Use a published GitHub advisory URL (notify, advisory) or a release tag URL (remediation).');
       return res.json({ ok: true });
     }
     if (q.action === 'seal') {
@@ -115,3 +147,5 @@ module.exports = async (req, res) => {
     res.status(500).json({ error: 'Something failed. Try again.' });
   }
 };
+
+Object.assign(module.exports, { verify, db });
