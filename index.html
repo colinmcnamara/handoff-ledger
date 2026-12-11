@@ -329,7 +329,7 @@ const unhex = (h) => new Uint8Array((h.match(/../g) || []).map((x) => parseInt(x
 function drawFiles(c) {
   if ($('files').contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;
   const mine = files.filter((f) => f.case_id === c.id), owner = !!c.owner && c.owner === me;
-  $('fileinput').hidden = !owner;
+  $('fileinput').hidden = true; // uploads are switched off outside live demos (storage insert policy removed)
   const rows = mine.map((f) => {
     const row = el('div', 'party'), b = el('button', 'ghost', 'decrypt and download'); b.type = 'button';
     row.append(el('strong', null, f.name), el('small', null, '  ' + f.size.toLocaleString() + ' bytes of ciphertext · sha256 ' + f.sha256.slice(0, 16) + '… · ' + new Date(f.created_at).toLocaleString()), el('div'));
@@ -354,7 +354,7 @@ function drawFiles(c) {
     }
     return row;
   });
-  $('files').replaceChildren(...(rows.length ? rows : [el('p', 'sub', owner ? 'No files yet. Attach a patch or sample above.' : 'No files on this case. Only the person who opened a case can attach one.')]));
+  $('files').replaceChildren(...(rows.length ? rows : [el('p', 'sub', 'No files on this case. Uploads are switched off outside live demos.')]));
 }
 $('fileinput').addEventListener('change', async () => {
   const file = $('fileinput').files[0], c = cases.find((x) => x.id === current); if (!file || !c || !me) return;
@@ -459,7 +459,7 @@ function drawParties(c) {
       fix.append(f);
     }
     body.append(fix);
-    const note = el('details'), sum = el('summary', 'sub', k.handoff_status === 'ready' ? 'first-contact note · TEMPLATE, drafted on-prem · not a claim that a finding exists' : 'first-contact note · ' + (k.handoff_status || 'queued').toUpperCase() + ' · waiting on the home GPU');
+    const note = el('details'), sum = el('summary', 'sub', k.handoff_status === 'ready' ? 'first-contact note · TEMPLATE, drafted on-prem · not a claim that a finding exists' : 'first-contact note · ' + (k.handoff_status || 'queued').toUpperCase() + ' · the model at home drafts these during live demos');
     sum.style.cssText = 'cursor:pointer;margin-top:8px';
     note.append(sum); if (k.handoff) note.append(el('pre', null, k.handoff));
     note.className = 'note'; box.dataset.repo = p.repo; note.open = openNotes.has(p.repo) || (!!k.handoff && rows.length < 3);

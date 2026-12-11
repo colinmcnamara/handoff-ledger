@@ -29,6 +29,10 @@ Built from scratch at Supabase Builder Day Austin, 2026-12-10.
 3. `vercel --prod`
 4. Next to an OpenAI-compatible model: `SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... node worker.js`
 
+## State after the event
+
+The live site stays up as a read-mostly demo. The queue worker is stopped, so new projects keep a queued note until it runs again (`node worker.js`). File uploads are switched off (the storage insert policy is dropped; see `schema5.sql`). The server has no GitHub token, so GitHub checks use the anonymous rate limit.
+
 ## Limits
 
 No sign-in yet: anyone can edit an unlocked case, and titles are public. Fix tracking looks at the latest release only. Business days skip weekends, not holidays.

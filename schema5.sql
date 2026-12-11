@@ -19,3 +19,6 @@ create table if not exists public.case_files (
 alter table public.case_files enable row level security;
 create policy "anyone can read file records" on public.case_files for select using (true);
 alter publication supabase_realtime add table public.case_files;
+
+-- After the event: uploads are off. Re-create the "own folder upload" policy above to turn them back on.
+-- drop policy if exists "own folder upload" on storage.objects;
