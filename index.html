@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 16%27%3E%3Ccircle cx=%278%27 cy=%278%27 r=%276%27 fill=%27%232dffb0%27/%3E%3C/svg%3E">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Handoff: who needs to know, and by when</title>
 <meta name="description" content="A ledger for coordinated disclosure. Every case gets the SAFE notification clocks, the projects that need to know, how reachable each one is, and a first-contact note drafted by a model that never leaves the house.">
@@ -22,7 +23,14 @@
   .stat b { display:block; font-size:22px; line-height:1.1; }
   .stat span { font-size:10px; letter-spacing:.14em; color:var(--dim); }
   .grid { display:grid; grid-template-columns:minmax(0,1.1fr) minmax(0,1fr); gap:14px; }
-  @media (max-width:820px) { .grid { grid-template-columns:1fr; } }
+  @media (max-width:820px) {
+    .grid { grid-template-columns:minmax(0,1fr); }
+    .stats { grid-template-columns:repeat(4,minmax(0,1fr)); gap:4px; }
+    .stat { padding:5px 6px; } .stat b { font-size:17px; } .stat span { font-size:8.5px; letter-spacing:.04em; }
+    #scene { height:220px; }
+    main { overflow-x:clip; }
+  }
+  @media (pointer:coarse) { button.ghost { min-height:36px; padding:6px 10px; } .chip { min-height:36px; } }
   #scene { width:100%; height:340px; display:block; border:1px solid var(--line); background:radial-gradient(circle at 50% 50%,#08201a 0,#04070a 70%); }
   form { display:flex; gap:6px; margin:8px 0; }
   input, textarea { flex:1; min-width:0; padding:9px 10px; font:inherit; font-size:16px; border-radius:0; border:1px solid var(--line); background:#050c0a; color:var(--ink); }
