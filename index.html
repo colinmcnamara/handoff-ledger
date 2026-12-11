@@ -99,6 +99,11 @@
     </div>
   </div>
 
+  <div id="timelinewrap" hidden>
+    <h2>Timeline <small>clocks met, seals, and every handoff attempt</small></h2>
+    <div id="timeline" class="sub" style="font-size:12px"></div>
+  </div>
+
   <div id="partywrap" hidden>
     <h2>Parties <small>who needs to know</small></h2>
     <form id="addparty">
@@ -155,6 +160,7 @@ function span(ms) {
 }
 
 const recheck = {};
+let events = [];
 let db, cases = [], parties = [], checks = {}, current = localStorage.getItem('case');
 
 async function api(params) {
@@ -219,7 +225,19 @@ function drawMarket(c) {
   $('marketnote').textContent = any && gap > 0 ? 'Doing it the right way costs the finder about $' + gap.toLocaleString() + ' on this estimate.' : 'Estimates only. Nothing here is a quote or an offer.';
 }
 
+function drawTimeline(c) {
+  const rows = [[c.aware_at, 'T0 · aware']];
+  for (const [key, when, what] of CLOCKS) { const d = c.done[key]; if (d && d !== 'n/a') rows.push([d, what + ((c.evidence || {})[key] ? ' · verified' : ' · attested')]); }
+  if (c.sealed_at) rows.push([c.sealed_at, 'finding sealed']);
+  events.filter((e) => e.case_id === c.id).forEach((e) => rows.push([e.at, e.repo + ' · ' + e.channel + ' → ' + e.outcome]));
+  parties.filter((p) => p.case_id === c.id && p.fix_state === 'released').forEach((p) => rows.push([p.fix_checked_at, p.repo + ' · fix confirmed in ' + p.fix_tag]));
+  rows.sort((x, y) => new Date(y[0]) - new Date(x[0]));
+  $('timelinewrap').hidden = false;
+  $('timeline').replaceChildren(...rows.slice(0, 30).map(([at, text]) => el('div', null, new Date(at).toLocaleString([], { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) + '  ' + text)));
+}
+
 function drawParties(c) {
+  if (document.activeElement && $('parties').contains(document.activeElement) && document.activeElement.tagName !== 'BUTTON') return;
   const rows = parties.filter((p) => p.case_id === c.id);
   if (!rows.length) return $('parties').replaceChildren(el('p', 'sub', 'NO PARTIES. Add the projects that need to hear about this.'));
   $('parties').replaceChildren(...rows.map((p) => {
@@ -239,6 +257,22 @@ function drawParties(c) {
       steps.append(b);
     });
     box.append(steps);
+    const mine = events.filter((e) => e.case_id === c.id && e.repo === p.repo);
+    if (mine.length) {
+      const log = el('div'); log.style.cssText = 'margin-top:6px;font-size:12px';
+      mine.slice(0, 4).forEach((e) => log.append(el('div', 'sub', new Date(e.at).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) + ' · ' + e.channel + ' → ' + e.outcome)));
+      box.append(log);
+    }
+    if (!c.locked) {
+      const f = el('form'), ch = el('select'), out = el('select'), b = el('button', 'ghost', 'log attempt');
+      ['private advisory', 'security contact', 'email', 'public issue', 'in person', 'other'].forEach((x) => ch.append(el('option', null, x)));
+      ['sent', 'bounced', 'no reply yet', 'acknowledged', 'no private channel'].forEach((x) => out.append(el('option', null, x)));
+      ch.setAttribute('aria-label', 'Channel tried for ' + p.repo); out.setAttribute('aria-label', 'Outcome for ' + p.repo);
+      [ch, out].forEach((x) => { x.style.cssText = 'flex:1;min-width:0;padding:4px;font:inherit;background:#050c0a;color:var(--ink);border:1px solid var(--line)'; });
+      f.style.margin = '6px 0 0'; f.append(ch, out, b);
+      f.onsubmit = (e) => { e.preventDefault(); api({ action: 'event', case: c.id, repo: p.repo, channel: ch.value, outcome: out.value }); };
+      box.append(f);
+    }
     const fix = el('div'); fix.style.marginTop = '6px';
     if (p.fix_url) {
       const a = el('a', null, p.fix_url.replace('https://github.com/', '')); a.href = p.fix_url; a.target = '_blank'; a.rel = 'noopener';
@@ -276,16 +310,18 @@ function draw() {
   $('addparty').hidden = c.locked;
   $('sealed').textContent = c.commitment ? 'SEALED ' + new Date(c.sealed_at).toLocaleString() + ' · sha256 ' + c.commitment : 'NOT SEALED';
   $('sealbtn').hidden = !!c.commitment || c.locked;
-  drawClocks(c); drawParties(c); drawMarket(c);
+  drawClocks(c); drawParties(c); drawMarket(c); drawTimeline(c);
   if (Date.now() - (recheck[c.id] || 0) > 60000) { recheck[c.id] = Date.now(); fetch('/api/case?action=refresh&case=' + c.id, { method: 'POST' }); }
 }
 
 async function load() {
-  const [a, b, k] = await Promise.all([
+  const [a, b, k, ev] = await Promise.all([
     db.from('cases').select('*').order('created_at', { ascending: false }).limit(60),
     db.from('case_parties').select('*').order('updated_at').limit(1000),
     db.from('checks').select('*').limit(1000),
+    db.from('case_events').select('*').order('at', { ascending: false }).limit(500),
   ]);
+  events = (ev && ev.data) || [];
   cases = a.data || []; parties = b.data || []; checks = Object.fromEntries((k.data || []).map((r) => [r.repo, r]));
   draw();
 }
@@ -384,6 +420,7 @@ chan
   .on('postgres_changes', { event: '*', schema: 'public', table: 'cases' }, soon)
   .on('postgres_changes', { event: '*', schema: 'public', table: 'case_parties' }, soon)
   .on('postgres_changes', { event: '*', schema: 'public', table: 'checks' }, soon)
+  .on('postgres_changes', { event: '*', schema: 'public', table: 'case_events' }, soon)
   .on('presence', { event: 'sync' }, () => { watching = Object.keys(chan.presenceState()).length; drawStats(); })
   .subscribe((s) => { const up = s === 'SUBSCRIBED'; if (up) chan.track({ at: Date.now() }); $('live').textContent = up ? '● LIVE' : '● LINK DOWN'; $('live').className = up ? 'good' : 'bad'; });
 } catch (e) { console.error(e); $('err').textContent = 'Could not reach the ledger. Reload to try again.'; $('live').textContent = '● LINK DOWN'; $('live').className = 'bad'; }

@@ -134,6 +134,15 @@ module.exports = async (req, res) => {
       if (!(await verify(c, q.key, String(q.url || '').trim()))) return bad(res, 'Could not verify. Use a published GitHub advisory URL (notify, advisory) or a release tag URL (remediation).');
       return res.json({ ok: true });
     }
+    if (q.action === 'event') {
+      const repo = parseRepo(q.repo);
+      const CH = ['private advisory', 'security contact', 'email', 'public issue', 'in person', 'other'], OUT = ['sent', 'bounced', 'no reply yet', 'acknowledged', 'no private channel'];
+      if (!repo || !CH.includes(q.channel) || !OUT.includes(q.outcome)) return bad(res, 'Pick a channel and an outcome.');
+      const party = await db(`case_parties?case_id=eq.${c.id}&repo=eq.${encodeURIComponent(repo)}&select=repo`);
+      if (!party.length) return bad(res, 'That project is not on this case.');
+      await db('case_events', 'POST', { case_id: c.id, repo, channel: q.channel, outcome: q.outcome });
+      return res.json({ ok: true });
+    }
     if (q.action === 'seal') {
       if (!/^[0-9a-f]{64}$/.test(q.commitment || '')) return bad(res, 'Bad commitment.');
       // Write once: the filter makes a second seal a no-op.
