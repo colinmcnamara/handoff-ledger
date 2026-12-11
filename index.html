@@ -18,14 +18,14 @@
   h2 small { letter-spacing:.08em; }
   .sub, small { color:var(--dim); }
   p.sub { margin:0; }
-  .stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(120px,1fr)); gap:8px; margin:10px 0; }
+  .stats { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:8px; margin:10px 0; }
   .stat { border:1px solid var(--line); background:var(--card); padding:8px 10px; }
   .stat b { display:block; font-size:22px; line-height:1.1; }
   .stat span { font-size:10px; letter-spacing:.14em; color:var(--dim); }
   .grid { display:grid; grid-template-columns:minmax(0,1.1fr) minmax(0,1fr); gap:14px; }
   @media (max-width:820px) {
     .grid { grid-template-columns:minmax(0,1fr); }
-    .stats { grid-template-columns:repeat(4,minmax(0,1fr)); gap:4px; }
+    .stats { grid-template-columns:repeat(5,minmax(0,1fr)); gap:4px; }
     .stat { padding:5px 6px; } .stat b { font-size:17px; } .stat span { font-size:8.5px; letter-spacing:.04em; }
     main #scene { height:230px; }
     main { overflow-x:clip; }
@@ -65,7 +65,13 @@
     <p class="sub">FINDING IS FAST. THE HANDOFF IS STILL EMAIL. <span id="live" class="mid">● CONNECTING</span></p>
     <button id="tourbtn" type="button" style="padding:6px 12px">New here? Walkthrough</button>
   </header>
-  <p style="margin:10px 0 0;font-size:15px;max-width:75ch">When someone finds a security bug in open source, this tracks who has to be told, by when, and whether the fix shipped. People and coding agents work the same case. Agents report through an MCP server, and every report is checked against GitHub before it counts. Tap “Watch an agent work” to see one do it live.</p>
+  <p style="margin:10px 0 0;font-size:15px;max-width:75ch">When someone finds a security bug in open source, this tracks who has to be told, by when, and whether the fix shipped, for people and coding agents alike.</p>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 0">
+    <button id="agentbtn" type="button" style="flex:1 1 260px;border-color:var(--cyan);color:var(--cyan);background:rgba(53,214,255,.1)">Watch an agent work: live, about 20 seconds</button>
+    <button id="tryit" type="button" style="flex:1 1 260px">Try it: open a demo case and add any GitHub repo</button>
+  </div>
+  <pre id="agentlog" hidden aria-live="polite" style="background:#020504;border:1px solid var(--cyan);border-left:1px solid var(--cyan);padding:8px;margin:8px 0 0;max-height:230px;overflow:auto;color:var(--ink)"></pre>
+
   <div id="ticker" aria-live="polite" style="overflow:hidden;white-space:nowrap;text-overflow:ellipsis;border:1px solid var(--line);border-top:0;padding:4px 8px;font-size:12px;color:var(--cyan)">&gt; waiting for events</div>
   <div class="stats" id="stats"></div>
   <div id="drill" hidden style="border:1px solid var(--green);padding:4px 10px;margin-bottom:10px;max-height:300px;overflow:auto"></div>
@@ -79,9 +85,6 @@
         <input id="title" maxlength="80" placeholder="new case title (public board, no details)" required aria-label="Case title">
         <button>Start clock</button>
       </form>
-      <button id="agentbtn" type="button" style="width:100%;margin-bottom:6px;border-color:var(--cyan);color:var(--cyan);background:rgba(53,214,255,.1)">Watch an agent work: live, about 20 seconds</button>
-      <pre id="agentlog" hidden aria-live="polite" style="background:#020504;border:1px solid var(--cyan);border-left:1px solid var(--cyan);padding:8px;margin:0 0 6px;max-height:230px;overflow:auto;color:var(--ink)"></pre>
-      <button id="tryit" type="button" style="width:100%">Try it: open a demo case and add any GitHub repo</button>
       <div id="err" class="err" role="alert"></div>
     </div>
 
@@ -133,7 +136,7 @@
   </div>
 
   <div id="partywrap" hidden>
-    <h2>Parties <small>who needs to know</small></h2>
+    <h2>Projects <small>that need to hear about this</small></h2>
     <form id="addparty">
       <input id="repo" placeholder="add project: owner/name or github url" autocomplete="off" autocapitalize="off" spellcheck="false" required aria-label="GitHub repository">
       <button id="addbtn">Add</button>
@@ -199,7 +202,7 @@ function span(ms) {
 }
 
 const recheck = {};
-let events = [], agents = [], watchers = [], drill = null, files = [];
+let events = [], agents = [], watchers = [], drill = null, files = [], more = [];
 let db, cases = [], parties = [], checks = {}, current = localStorage.getItem('case');
 
 let me = null, token = null;
@@ -349,7 +352,7 @@ function drawParties(c) {
   if (document.activeElement && $('parties').contains(document.activeElement) && document.activeElement.tagName !== 'BUTTON') return;
   const openNotes = new Set([...$('parties').querySelectorAll('.party')].filter((b) => b.querySelector('details.note[open]')).map((b) => b.dataset.repo));
   const rows = parties.filter((p) => p.case_id === c.id);
-  if (!rows.length) return $('parties').replaceChildren(el('p', 'sub', 'NO PARTIES. Add the projects that need to hear about this.'));
+  if (!rows.length) return $('parties').replaceChildren(el('p', 'sub', 'No projects yet. Add the ones that need to hear about this.'));
   $('parties').replaceChildren(...rows.map((p) => {
     const k = checks[p.repo] || {}, s = k.signals || {}, box = el('div', 'party'), top = el('div', 'top');
     const name = el('a', null, p.repo); name.href = 'https://github.com/' + p.repo; name.target = '_blank'; name.rel = 'noopener';
@@ -425,7 +428,7 @@ function drawParties(c) {
 }
 
 function draw() {
-  const shown = [...cases.filter((c) => c.locked), ...cases.filter((c) => !c.locked && c.id !== current).slice(0, 7)];
+  const shown = [...cases.filter((c) => c.locked), ...cases.filter((c) => !c.locked && c.id !== current && !(/^(Demo|Agent run|Agent replay|comms check|deploy check)/i.test(c.title) && Date.now() - new Date(c.created_at) > 3600e3)).slice(0, 5)];
   const cur = cases.find((c) => c.id === current); if (cur && !shown.includes(cur)) shown.splice(1, 0, cur);
   $('cases').replaceChildren(...shown.map((c) => {
     const chip = el('button', 'chip' + (c.id === current ? ' on' : ''), c.title); chip.type = 'button'; chip.style.cssText = 'font-weight:400;letter-spacing:0;text-transform:none;background:transparent';
@@ -492,7 +495,7 @@ $('newcase').addEventListener('submit', async (e) => {
 const TOUR = [
   ['#scene', '1 of 6 · THE MAP', 'A security bug was found. Each dot is a project that has to hear about it. Red means there is no private way to reach its maintainers, amber means there is one, green means they have published advisories before. The rings are the deadlines. Drag to spin.'],
   ['#clocks', '2 of 6 · THE CLOCKS', 'These are the notification deadlines from SAFE v1.0, counting from the moment the finder knew. VERIFIED means the time was read from GitHub, not typed by a person. ATTESTED means someone said so.'],
-  ['#partywrap', '3 of 6 · WHO NEEDS TO KNOW', 'Each project shows how reachable it is, where the handoff stands, and whether the fix has really shipped in a release. That last part is checked against GitHub. Ping flashes a project on every open screen.'],
+  ['#partywrap', '3 of 6 · THE PROJECTS', 'Each project shows how reachable it is, where the handoff stands, and whether the fix has really shipped in a release. That last part is checked against GitHub. Ping flashes a project on every open screen.'],
   ['#timelinewrap', '4 of 6 · THE RECORD', 'Every clock met, every contact attempt and every confirmed fix lands here in order. Tap a row to open it. Only the channel type and outcome are kept, never an address or a message.'],
   ['#tryit', '5 of 6 · YOUR TURN', 'This opens a case that only you can edit. You are signed in anonymously through Supabase Auth, with nothing to type. Add any GitHub repo. A model running at my house pulls the job from a Supabase Queue and drafts a first note in about a second.'],
   ['#stats', '6 of 6 · FOR AGENTS', 'A coding agent can do all of this through the MCP server at /api/mcp: register, subscribe to a case, report its fix, poll for changes. This is a live call to it from your browser:'],
@@ -584,17 +587,14 @@ $('addparty').addEventListener('submit', async (e) => {
 
 function drawStats() {
   const ks = Object.values(checks), n = (f) => ks.filter(f).length;
-  const cells = [
-    [watching, 'WATCHING NOW', 'good'], [cases.length, 'CASES'], [parties.length, 'PARTIES'], [n((k) => k.score === 0), 'L0 UNREACHABLE', 'bad'],
-    [parties.filter((p) => p.status !== 'identified').length, 'NOTIFIED', 'good'],
-    [parties.filter((p) => p.fix_state === 'released').length + '/' + parties.filter((p) => p.fix_url).length, 'FIXES SHIPPED'],
-    [n((k) => k.handoff_status === 'ready'), 'NOTES DRAFTED'], [n((k) => k.handoff_status !== 'ready'), 'IN QUEUE', 'mid'],
-  ];
-  cells.splice(2, 0, [agents.length, 'AGENTS', 'good']);
+  const shipped = parties.filter((p) => p.fix_state === 'released').length + '/' + parties.filter((p) => p.fix_url).length;
+  const cells = [[watching, 'WATCHING NOW', 'good'], [parties.length, 'PROJECTS'], [shipped, 'FIXES SHIPPED', 'good'], [agents.length, 'AGENTS', 'good'], ['+', 'MORE']];
+  more = [['Cases', cases.length], ['Projects with no private way in (L0)', n((k) => k.score === 0)], ['Projects notified', parties.filter((p) => p.status !== 'identified').length], ['First-contact notes drafted', n((k) => k.handoff_status === 'ready')], ['Notes waiting in the queue', n((k) => k.handoff_status !== 'ready')]];
   $('stats').replaceChildren(...cells.map(([v, label, cls]) => {
-    const can = ['CASES', 'PARTIES', 'WATCHING NOW', 'AGENTS'].includes(label);
-    const d = el(can ? 'button' : 'div', 'stat'); if (can) { d.type = 'button'; d.style.cssText = 'text-align:left;font:inherit;letter-spacing:0;text-transform:none;font-weight:400;color:inherit;cursor:pointer;border-radius:0' + (drill === label ? ';border-color:var(--green)' : ''); d.setAttribute('aria-expanded', drill === label); d.onclick = () => { drill = drill === label ? null : label; drawStats(); }; }
-    d.append(el('b', v ? cls : null, v), el('span', null, label + (can ? ' ▾' : ''))); return d;
+    const d = el('button', 'stat'); d.type = 'button';
+    d.style.cssText = 'text-align:left;font:inherit;letter-spacing:0;text-transform:none;font-weight:400;color:inherit;cursor:pointer;border-radius:0' + (drill === label ? ';border-color:var(--green)' : '');
+    d.setAttribute('aria-expanded', drill === label); d.onclick = () => { drill = drill === label ? null : label; drawStats(); };
+    d.append(el('b', v ? cls : null, v), el('span', null, label + ' ▾')); return d;
   }));
   drawDrill();
 }
@@ -604,8 +604,9 @@ function drawDrill() {
   const open = (id) => { current = id; localStorage.setItem('case', id); drill = null; draw(); $('case').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
   const row = (text, cls, onclick) => { const r = el(onclick ? 'button' : 'div', null, text); r.style.cssText = 'display:block;width:100%;text-align:left;font:inherit;font-size:12px;letter-spacing:0;text-transform:none;font-weight:400;background:transparent;border:0;border-top:1px solid var(--line);padding:6px 2px;color:var(--ink);cursor:' + (onclick ? 'pointer' : 'default'); if (cls) r.className = cls; if (onclick) { r.type = 'button'; r.onclick = onclick; } return r; };
   let rows = [];
-  if (drill === 'CASES') rows = cases.map((c) => row(c.title + '  ·  ' + parties.filter((p) => p.case_id === c.id).length + ' parties' + (c.locked ? '  ·  reference' : c.owner === me && me ? '  ·  yours' : ''), null, () => open(c.id)));
-  if (drill === 'PARTIES') rows = parties.map((p) => { const k = checks[p.repo] || {}, c = cases.find((x) => x.id === p.case_id); return row(p.repo + '  ·  L' + (k.score ?? '?') + '  ·  ' + p.status + (p.fix_state ? '  ·  fix ' + p.fix_state : '') + '  ·  ' + (c ? c.title : ''), tone(k.score), () => open(p.case_id)); });
+  if (drill === 'CASES') rows = cases.map((c) => row(c.title + '  ·  ' + parties.filter((p) => p.case_id === c.id).length + ' projects' + (c.locked ? '  ·  reference' : c.owner === me && me ? '  ·  yours' : ''), null, () => open(c.id)));
+  if (drill === 'MORE') rows = [...more.map(([label, v]) => row(label + ':  ' + v)), ...cases.map((c) => row('case · ' + c.title + (c.locked ? '  ·  reference' : c.owner === me && me ? '  ·  yours' : ''), null, () => open(c.id)))];
+  if (drill === 'PROJECTS') rows = parties.map((p) => { const k = checks[p.repo] || {}, c = cases.find((x) => x.id === p.case_id); return row(p.repo + '  ·  L' + (k.score ?? '?') + '  ·  ' + p.status + (p.fix_state ? '  ·  fix ' + p.fix_state : '') + '  ·  ' + (c ? c.title : ''), tone(k.score), () => open(p.case_id)); });
   if (drill === 'WATCHING NOW') rows = [row(watching + ' open page' + (watching === 1 ? '' : 's') + ' right now, counted with Realtime Presence. People are not identified.')];
   if (drill === 'AGENTS') rows = agents.length ? agents.map((a) => { const w = watchers.filter((x) => x.agent_id === a.id); return row(a.name + '  ·  registered ' + new Date(a.created_at).toLocaleTimeString() + '  ·  watching ' + (w.map((x) => (cases.find((c) => c.id === x.case_id) || {}).title).filter(Boolean).join(', ') || 'nothing yet'), null, w[0] ? () => open(w[0].case_id) : null); }) : [row('No agents yet. An agent registers through the MCP server at /api/mcp (register_agent, then subscribe).')];
   box.replaceChildren(...rows.slice(0, 60));
