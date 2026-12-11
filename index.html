@@ -87,6 +87,11 @@
       <h2 style="margin-top:0">CASE <small id="ctitle"></small></h2>
       <small id="caware"></small>
       <small id="cwatch" style="display:block;color:var(--cyan)"></small>
+      <details id="donebox" style="border:1px solid var(--line);padding:6px 10px;margin-top:10px">
+        <summary id="donesum" style="cursor:pointer;font-weight:700;letter-spacing:.08em">COMPLETION · checking</summary>
+        <div id="donewhy" style="font-size:12px;margin-top:6px"></div>
+        <small id="doneproof" style="display:block;margin-top:6px"></small>
+      </details>
       <h2>SAFE clocks <small>v1.0 notification timelines</small></h2>
       <div class="clocks" id="clocks"></div>
 
@@ -326,6 +331,18 @@ $('fileinput').addEventListener('change', async () => {
   $('fileinput').value = '';
 });
 
+let doneFor = null, doneAt = 0;
+async function drawDone(c) {
+  if (doneFor === c.id && Date.now() - doneAt < 2500) return; doneFor = c.id; doneAt = Date.now();
+  try {
+    const r = await (await fetch('/api/complete?case=' + c.id)).json(); if (doneFor !== c.id) return;
+    $('donesum').textContent = r.complete ? 'COMPLETION · COMPLETE, every clock verified and every fix shipped' : 'COMPLETION · NOT COMPLETE, ' + r.reasons.length + ' open';
+    $('donesum').className = r.complete ? 'good' : 'mid';
+    $('donewhy').replaceChildren(...(r.complete ? [el('div', null, 'Nothing is open.')] : r.reasons.map((x) => el('div', null, '· ' + x))));
+    $('doneproof').textContent = 'The rule that decides this is one function. Its soundness (never says complete with anything unmet) and completeness (never withholds complete when everything is met) are checked over every state of a bounded model, 3.3 million of them, in test.js. That checks the rule, not GitHub.';
+  } catch (e) { $('donesum').textContent = 'COMPLETION · check unavailable'; }
+}
+
 function drawParties(c) {
   if (document.activeElement && $('parties').contains(document.activeElement) && document.activeElement.tagName !== 'BUTTON') return;
   const openNotes = new Set([...$('parties').querySelectorAll('.party')].filter((b) => b.querySelector('details.note[open]')).map((b) => b.dataset.repo));
@@ -425,7 +442,7 @@ function draw() {
   $('addparty').hidden = ro(c);
   $('sealed').textContent = c.commitment ? 'SEALED ' + new Date(c.sealed_at).toLocaleString() + ' · sha256 ' + c.commitment : 'NOT SEALED';
   $('sealbtn').hidden = !!c.commitment || ro(c);
-  drawClocks(c); drawParties(c); drawMarket(c); drawTimeline(c); drawFiles(c);
+  drawClocks(c); drawParties(c); drawMarket(c); drawTimeline(c); drawFiles(c); drawDone(c);
   if (Date.now() - (recheck[c.id] || 0) > 60000) { recheck[c.id] = Date.now(); fetch('/api/case?action=refresh&case=' + c.id, { method: 'POST' }); }
 }
 

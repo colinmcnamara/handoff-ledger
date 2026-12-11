@@ -38,6 +38,7 @@ function write(action, args, headers) {
 }
 
 TOOLS.push(
+  { name: 'is_complete', description: 'Is this disclosure complete? Returns true only when every applicable SAFE clock is verified by evidence and every project has a fix confirmed in a release. Otherwise lists what is still open.', inputSchema: { type: 'object', required: ['case_id'], properties: { case_id: { type: 'string' } } } },
   { name: 'register_agent', description: 'Register this agent with the ledger so it shows up as a watcher. Returns an agent_id.', inputSchema: { type: 'object', required: ['name'], properties: { name: { type: 'string', description: 'Short public name, for example "istio-triage-bot"' } } } },
   { name: 'subscribe', description: 'Subscribe a registered agent to a case. It is listed as watching the case.', inputSchema: { type: 'object', required: ['agent_id', 'case_id'], properties: { agent_id: { type: 'string' }, case_id: { type: 'string' } } } },
   { name: 'unsubscribe', description: 'Stop watching a case.', inputSchema: { type: 'object', required: ['agent_id', 'case_id'], properties: { agent_id: { type: 'string' }, case_id: { type: 'string' } } } },
@@ -89,6 +90,11 @@ async function call(name, args, headers) {
       read(`case_parties?case_id=eq.${args.case_id}&updated_at=gt.${encodeURIComponent(since)}&select=repo,status,fix_state,fix_tag,waits_on,updated_at`),
     ]);
     return { since, now: new Date().toISOString(), contact_attempts: events, party_changes: parties, hint: 'Pass the returned "now" as "since" on your next call.' };
+  }
+  if (name === 'is_complete') {
+    if (!/^[0-9a-f-]{36}$/i.test(args.case_id || '')) throw new Error('case_id must be a UUID');
+    const [c] = await read(`cases?id=eq.${args.case_id}&select=done,evidence`); if (!c) throw new Error('no such case');
+    return require('./complete.js').complete(c, await read(`case_parties?case_id=eq.${args.case_id}&select=repo,status,fix_state,waits_on`));
   }
   throw new Error('unknown tool');
 }
