@@ -50,6 +50,15 @@
   .party .top { display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap; align-items:center; }
   .party .steps { display:flex; gap:4px; flex-wrap:wrap; margin-top:6px; }
   pre { white-space:pre-wrap; font:12px/1.5 inherit; color:var(--dim); margin:8px 0 0; border-left:2px solid var(--line); padding-left:10px; }
+  details.fold { border:1px solid var(--line); padding:6px 10px; margin-top:10px; }
+  details.fold > summary, summary.top { cursor:pointer; }
+  details.fold > summary { font-size:11px; letter-spacing:.2em; text-transform:uppercase; color:var(--cyan); font-weight:600; }
+  details.fold > summary small { letter-spacing:.04em; text-transform:none; }
+  summary.top { list-style:none; } summary.top::-webkit-details-marker { display:none; }
+  summary.top::before { content:'▸'; color:var(--dim); } details.party[open] > summary.top::before { content:'▾'; }
+  .tab { border:1px solid var(--line); background:transparent; color:var(--dim); padding:7px 12px; font-size:12px; }
+  .tab[aria-selected=true] { border-color:var(--green); color:var(--green); background:rgba(45,255,176,.08); }
+  @media (min-width:821px) { .grid > div:first-child { position:sticky; top:8px; align-self:start; } }
   .good { color:var(--green); } .mid { color:var(--amber); } .bad { color:var(--red); }
   .err { color:var(--red); min-height:1.4em; }
   a { color:var(--cyan); }
@@ -92,59 +101,62 @@
       <h2 style="margin-top:0">CASE <small id="ctitle"></small></h2>
       <small id="caware"></small>
       <small id="cwatch" style="display:block;color:var(--cyan)"></small>
+      <div id="tabs" role="tablist" style="display:flex;gap:4px;flex-wrap:wrap;margin:10px 0 0"></div>
+
+      <section data-tab="overview">
       <details id="donebox" style="border:1px solid var(--line);padding:6px 10px;margin-top:10px">
         <summary id="donesum" style="cursor:pointer;font-weight:700;letter-spacing:.08em">COMPLETION · checking</summary>
         <div id="donewhy" style="font-size:12px;margin-top:6px"></div>
         <small id="doneproof" style="display:block;margin-top:6px"></small>
       </details>
-      <h2>SAFE clocks <small>v1.0 notification timelines</small></h2>
-      <div class="clocks" id="clocks"></div>
+        <h2>SAFE clocks <small>v1.0 notification timelines</small></h2>
+        <div class="clocks" id="clocks"></div>
+        <details id="marketwrap" class="fold">
+          <summary>Market estimate <small>what this finding fetches, by channel</small></summary>
+          <div id="market"></div>
+          <small id="marketnote"></small>
+        </details>
+        <details id="sealwrap" class="fold">
+          <summary>Sealed finding <small id="sealed" style="word-break:break-all"></small></summary>
+          <p class="sub" style="margin:8px 0">Hashed here with a random salt. Only the hash and its arrival time are stored. Hand the text and salt to a maintainer later and they can check it.</p>
+          <textarea id="finding" rows="3" placeholder="finding text (not uploaded)" aria-label="Finding text" style="width:100%"></textarea>
+          <form id="sealform" style="flex-wrap:wrap">
+            <input id="salt" placeholder="salt (generated on seal)" autocomplete="off" spellcheck="false" aria-label="Salt">
+            <button id="sealbtn" type="submit">Seal</button>
+            <button id="verifybtn" type="button" class="ghost">Verify</button>
+          </form>
+          <div id="sealmsg" class="sub" role="status"></div>
+        </details>
+      </section>
 
-      <div id="marketwrap">
-        <h2>Market <small>what this finding fetches, owner's estimate, USD</small></h2>
-        <div id="market"></div>
-        <small id="marketnote"></small>
-      </div>
+      <section data-tab="projects" hidden>
+        <div id="partywrap" hidden>
+          <form id="addparty">
+            <input id="repo" placeholder="add project: owner/name or github url" autocomplete="off" autocapitalize="off" spellcheck="false" required aria-label="GitHub repository">
+            <button id="addbtn">Add</button>
+          </form>
+          <div id="parties"></div>
+        </div>
+      </section>
 
-      <h2>Sealed finding <small>never leaves this browser</small></h2>
-      <div id="sealed" class="sub" style="word-break:break-all"></div>
-      <details id="sealbox">
-        <summary class="sub" style="cursor:pointer">seal / verify</summary>
-        <p class="sub" style="margin:8px 0">Hashed here with a random salt. Only the hash and its arrival time are stored. Hand the text and salt to a maintainer later and they can check it.</p>
-        <textarea id="finding" rows="3" placeholder="finding text (not uploaded)" aria-label="Finding text" style="width:100%"></textarea>
-        <form id="sealform" style="flex-wrap:wrap">
-          <input id="salt" placeholder="salt (generated on seal)" autocomplete="off" spellcheck="false" aria-label="Salt">
-          <button id="sealbtn" type="submit">Seal</button>
-          <button id="verifybtn" type="button" class="ghost">Verify</button>
-        </form>
-        <div id="sealmsg" class="sub" role="status"></div>
-      </details>
+      <section data-tab="timeline" hidden>
+        <div id="timelinewrap" hidden>
+          <div id="timeline" class="sub" style="font-size:12px"></div>
+        </div>
+      </section>
+
+      <section data-tab="files" hidden>
+        <div id="fileswrap">
+          <p class="sub" style="font-size:12px;margin:0 0 6px">Encrypted in this browser with AES-256-GCM before upload. Supabase Storage holds only ciphertext. The key is shown once and never sent to the server.</p>
+          <input id="fileinput" type="file" aria-label="Attach an encrypted file" style="width:100%">
+          <div id="filemsg" class="sub" role="status" style="word-break:break-all;margin:6px 0"></div>
+          <div id="files"></div>
+        </div>
+      </section>
     </div>
   </div>
 
-  <div id="fileswrap" hidden>
-    <h2>Encrypted artifacts <small>patches and samples that cannot go through GitHub</small></h2>
-    <p class="sub" style="font-size:12px;margin:0 0 6px">Encrypted in this browser with AES-256-GCM before upload. Supabase Storage holds only ciphertext. The key is shown once and never sent to the server.</p>
-    <input id="fileinput" type="file" aria-label="Attach an encrypted file" style="width:100%">
-    <div id="filemsg" class="sub" role="status" style="word-break:break-all;margin:6px 0"></div>
-    <div id="files"></div>
-  </div>
-
-  <div id="timelinewrap" hidden>
-    <h2>Timeline <small>clocks met, seals, and every handoff attempt</small></h2>
-    <div id="timeline" class="sub" style="font-size:12px"></div>
-  </div>
-
-  <div id="partywrap" hidden>
-    <h2>Projects <small>that need to hear about this</small></h2>
-    <form id="addparty">
-      <input id="repo" placeholder="add project: owner/name or github url" autocomplete="off" autocapitalize="off" spellcheck="false" required aria-label="GitHub repository">
-      <button id="addbtn">Add</button>
-    </form>
-    <div id="parties"></div>
-  </div>
-
-  <p style="margin:26px 0 0;font-size:12px;border:1px solid var(--line);padding:8px 10px;color:var(--dim)"><strong style="color:var(--green);letter-spacing:.14em">BUILT ON SUPABASE</strong> · Postgres with row level security (anyone reads, only the server writes) · Queues (pgmq): a trigger enqueues, a worker on my own machine pulls · Realtime Postgres Changes: every panel updates live · Realtime Presence: the watching count · Realtime Broadcast: the ping button · Auth (anonymous sign-in): a case you open is yours alone to edit · Storage: a private bucket of browser-encrypted patches and samples · database functions as the worker's API · <strong style="color:var(--cyan)">AGENTS:</strong> an MCP server at /api/mcp lets a coding agent report its fix, and the ledger checks it against GitHub</p>
+  <details class="fold" style="margin-top:26px"><summary>Built on Supabase <small>Postgres, Queues, Realtime, Auth, Storage</small></summary><p class="sub" style="font-size:12px;margin:8px 0 0">Postgres with row level security (anyone reads, only the server writes) · Queues (pgmq): a trigger enqueues, a worker on my own machine pulls · Realtime Postgres Changes: every panel updates live · Realtime Presence: the watching count · Realtime Broadcast: the ping button · Auth (anonymous sign-in): a case you open is yours alone to edit · Storage: a private bucket of browser-encrypted patches and samples · database functions as the worker's API · <strong style="color:var(--cyan)">AGENTS:</strong> an MCP server at /api/mcp lets a coding agent report its fix, and the ledger checks it against GitHub</p></details>
 
   <div id="tour" hidden role="dialog" aria-label="Walkthrough" style="position:fixed;left:0;right:0;bottom:0;z-index:10;background:#06110e;border-top:2px solid var(--green);padding:12px 14px;box-shadow:0 -10px 40px rgba(0,0,0,.7)">
     <div style="max-width:860px;margin:0 auto">
@@ -203,6 +215,14 @@ function span(ms) {
 
 const recheck = {};
 let events = [], agents = [], watchers = [], drill = null, files = [], more = [];
+let tab = 'overview', tlCount = 0, verifying = null, decrypting = null;
+function setTab(t) { tab = t; document.querySelectorAll('#case section[data-tab]').forEach((sec) => { sec.hidden = sec.dataset.tab !== tab; }); const c = cases.find((x) => x.id === current); if (c) drawTabs(c); }
+function drawTabs(c) {
+  const n = { projects: parties.filter((p) => p.case_id === c.id).length, timeline: tlCount, files: files.filter((f) => f.case_id === c.id).length };
+  $('tabs').replaceChildren(...[['overview', 'Overview'], ['projects', 'Projects'], ['timeline', 'Timeline'], ['files', 'Files']].map(([id, label]) => {
+    const b = el('button', 'tab', label + (id in n ? ' ' + n[id] : '')); b.type = 'button'; b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', tab === id); b.onclick = () => setTab(id); return b;
+  }));
+}
 let db, cases = [], parties = [], checks = {}, current = localStorage.getItem('case');
 
 let me = null, token = null;
@@ -216,6 +236,7 @@ async function api(params) {
 }
 
 function drawClocks(c) {
+  if ($('clocks').contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return; // someone is typing evidence
   const aware = new Date(c.aware_at), now = Date.now();
   $('clocks').replaceChildren(...CLOCKS.map(([key, when, what, due]) => {
     const box = el('div', 'clock'), deadline = due(aware), doneAt = c.done[key];
@@ -242,8 +263,15 @@ function drawClocks(c) {
       box.append(b);
       if (!ev && ['notify', 'advisory', 'remediation'].includes(key)) {
         const v = el('button', 'ghost', 'verify'); v.style.cssText = 'margin:8px 0 0 4px';
-        v.onclick = () => { const url = prompt(key === 'remediation' ? 'GitHub release tag URL' : 'Published GitHub advisory URL'); if (url) api({ action: 'evidence', case: c.id, key, url }); };
+        v.onclick = () => { verifying = verifying === key ? null : key; drawClocks(c); };
         box.append(v);
+        if (verifying === key) {
+          const f = el('form'), i = el('input'), go = el('button', 'ghost', 'check');
+          i.type = 'url'; i.required = true; i.placeholder = key === 'remediation' ? 'GitHub release tag URL' : 'published GitHub advisory URL'; i.setAttribute('aria-label', 'Evidence URL'); i.style.cssText = 'padding:5px 6px;font-size:14px';
+          f.style.margin = '6px 0 0'; f.append(i, go);
+          f.onsubmit = async (e) => { e.preventDefault(); const url = i.value; i.blur(); verifying = null; await api({ action: 'evidence', case: c.id, key, url }); };
+          box.append(f); setTimeout(() => i.focus(), 0);
+        }
       }
     }
     return box;
@@ -283,7 +311,7 @@ function drawTimeline(c) {
     rows.push([e.at, e.repo + ' · ' + e.channel + ' → ' + e.outcome, ['Project: ' + e.repo + ' · L' + (k.score ?? '?') + ' ' + (LEVEL[k.score] || ''), 'Channel tried: ' + e.channel, 'Outcome: ' + e.outcome, 'No address or message text is stored.'], 'https://github.com/' + e.repo]);
   });
   parties.filter((p) => p.case_id === c.id && p.fix_state === 'released').forEach((p) => rows.push([p.fix_checked_at, p.repo + ' · fix confirmed in ' + p.fix_tag, ['The latest release tag contains the fix commit.', 'Checked against GitHub at this time.'], p.fix_url]));
-  rows.sort((x, y) => new Date(y[0]) - new Date(x[0]));
+  rows.sort((x, y) => new Date(y[0]) - new Date(x[0])); tlCount = rows.length;
   if ($('timeline').querySelector('details[open]')) return; // leave an expanded row alone
   $('timelinewrap').hidden = false;
   $('timeline').replaceChildren(...rows.slice(0, 30).map(([at, text, detail, link]) => {
@@ -299,24 +327,34 @@ function drawTimeline(c) {
 const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
 const unhex = (h) => new Uint8Array((h.match(/../g) || []).map((x) => parseInt(x, 16)));
 function drawFiles(c) {
+  if ($('files').contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;
   const mine = files.filter((f) => f.case_id === c.id), owner = !!c.owner && c.owner === me;
-  $('fileswrap').hidden = !owner && !mine.length; $('fileinput').hidden = !owner;
-  $('files').replaceChildren(...mine.map((f) => {
+  $('fileinput').hidden = !owner;
+  const rows = mine.map((f) => {
     const row = el('div', 'party'), b = el('button', 'ghost', 'decrypt and download'); b.type = 'button';
     row.append(el('strong', null, f.name), el('small', null, '  ' + f.size.toLocaleString() + ' bytes of ciphertext · sha256 ' + f.sha256.slice(0, 16) + '… · ' + new Date(f.created_at).toLocaleString()), el('div'));
-    b.onclick = async () => {
-      const key = prompt('Key for ' + f.name + ' (64 hex characters, from the sender)'); if (!key) return;
-      try {
-        const { data, error } = await db.storage.from('artifacts').download(f.path); if (error) throw error;
-        const buf = new Uint8Array(await data.arrayBuffer());
-        const k = await crypto.subtle.importKey('raw', unhex(key.trim()), 'AES-GCM', false, ['decrypt']);
-        const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: buf.slice(0, 12) }, k, buf.slice(12));
-        const a = el('a'); a.href = URL.createObjectURL(new Blob([plain])); a.download = f.name; a.click(); URL.revokeObjectURL(a.href);
-        $('filemsg').textContent = 'Decrypted ' + f.name + ' in this browser.';
-      } catch (e) { $('filemsg').textContent = 'Could not decrypt. Wrong key, or the file is gone.'; }
-    };
-    row.lastChild.append(b); return row;
-  }));
+    b.onclick = () => { decrypting = decrypting === f.id ? null : f.id; drawFiles(c); };
+    row.lastChild.append(b);
+    if (decrypting === f.id) {
+      const form = el('form'), i = el('input'), go = el('button', 'ghost', 'decrypt');
+      i.required = true; i.pattern = '[0-9a-fA-F]{64}'; i.placeholder = 'key from the sender (64 hex characters)'; i.setAttribute('aria-label', 'Decryption key for ' + f.name); i.autocomplete = 'off'; i.style.cssText = 'padding:5px 6px;font-size:14px';
+      form.style.margin = '6px 0 0'; form.append(i, go);
+      form.onsubmit = async (e) => {
+        e.preventDefault(); const key = i.value.trim(); i.blur();
+        try {
+          const { data, error } = await db.storage.from('artifacts').download(f.path); if (error) throw error;
+          const buf = new Uint8Array(await data.arrayBuffer());
+          const k = await crypto.subtle.importKey('raw', unhex(key), 'AES-GCM', false, ['decrypt']);
+          const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: buf.slice(0, 12) }, k, buf.slice(12));
+          const a = el('a'); a.href = URL.createObjectURL(new Blob([plain])); a.download = f.name; a.click(); URL.revokeObjectURL(a.href);
+          $('filemsg').textContent = 'Decrypted ' + f.name + ' in this browser.'; $('filemsg').className = 'good'; decrypting = null; drawFiles(c);
+        } catch (err) { $('filemsg').textContent = 'Could not decrypt. Wrong key, or the file is gone.'; $('filemsg').className = 'bad'; }
+      };
+      row.append(form); setTimeout(() => i.focus(), 0);
+    }
+    return row;
+  });
+  $('files').replaceChildren(...(rows.length ? rows : [el('p', 'sub', owner ? 'No files yet. Attach a patch or sample above.' : 'No files on this case. Only the person who opened a case can attach one.')]));
 }
 $('fileinput').addEventListener('change', async () => {
   const file = $('fileinput').files[0], c = cases.find((x) => x.id === current); if (!file || !c || !me) return;
@@ -353,12 +391,15 @@ function drawParties(c) {
   const openNotes = new Set([...$('parties').querySelectorAll('.party')].filter((b) => b.querySelector('details.note[open]')).map((b) => b.dataset.repo));
   const rows = parties.filter((p) => p.case_id === c.id);
   if (!rows.length) return $('parties').replaceChildren(el('p', 'sub', 'No projects yet. Add the ones that need to hear about this.'));
+  const openRows = new Set([...$('parties').querySelectorAll('details.party[open]')].map((b) => b.dataset.repo));
   $('parties').replaceChildren(...rows.map((p) => {
-    const k = checks[p.repo] || {}, s = k.signals || {}, box = el('div', 'party'), top = el('div', 'top');
+    const k = checks[p.repo] || {}, s = k.signals || {}, box = el('details', 'party'), top = el('summary', 'top'), body = el('div');
     const name = el('a', null, p.repo); name.href = 'https://github.com/' + p.repo; name.target = '_blank'; name.rel = 'noopener';
     top.append(name, el('strong', tone(k.score), 'L' + (k.score ?? '?') + ' ' + (LEVEL[k.score] || '').toUpperCase()));
-    const pg = el('button', 'ghost', 'ping'); pg.type = 'button'; pg.title = 'Flash this project on every open screen'; pg.onclick = () => ping(p.repo); top.append(pg);
-    box.append(top, el('small', null, [
+    const pg = el('button', 'ghost', 'ping'); pg.type = 'button'; pg.title = 'Flash this project on every open screen'; pg.onclick = (e) => { e.preventDefault(); e.stopPropagation(); ping(p.repo); };
+    const fixChip = { released: ['shipped ' + (p.fix_tag || ''), 'good'], merged: ['merged, not released', 'mid'], open: ['fix open', 'mid'], closed: ['fix closed', 'bad'] }[p.fix_state];
+    top.append(el('span', 'sub', p.status)); if (fixChip) top.append(el('span', fixChip[1], fixChip[0])); top.append(pg);
+    box.append(top, body); body.append(el('small', null, [
       'private reporting ' + (s.private_reporting ? 'on' : 'off'),
       s.contact ? 'security contact listed' : s.policy ? 'policy without a contact' : 'no security policy',
       (s.advisories || 0) + ' advisories published',
@@ -370,7 +411,7 @@ function drawParties(c) {
       b.onclick = () => api({ action: 'status', case: c.id, repo: p.repo, status: st });
       steps.append(b);
     });
-    box.append(steps);
+    body.append(steps);
     const mine = events.filter((e) => e.case_id === c.id && e.repo === p.repo);
     if (mine.length) {
       const log = el('div'); log.style.cssText = 'margin-top:6px;font-size:12px';
@@ -381,7 +422,7 @@ function drawParties(c) {
         d.append(sm, el('div', null, next)); d.lastChild.style.cssText = 'padding:2px 0 6px 14px';
         log.append(d);
       });
-      box.append(log);
+      body.append(log);
     }
     if (!ro(c)) {
       const f = el('form'), ch = el('select'), out = el('select'), b = el('button', 'ghost', 'log attempt');
@@ -391,12 +432,12 @@ function drawParties(c) {
       [ch, out].forEach((x) => { x.style.cssText = 'flex:1;min-width:0;padding:4px;font:inherit;background:#050c0a;color:var(--ink);border:1px solid var(--line)'; });
       f.style.margin = '6px 0 0'; f.append(ch, out, b);
       f.onsubmit = (e) => { e.preventDefault(); api({ action: 'event', case: c.id, repo: p.repo, channel: ch.value, outcome: out.value }); };
-      box.append(f);
+      body.append(f);
     }
     if (p.waits_on) {
       const up = rows.find((r) => r.repo === p.waits_on), shipped = up && up.fix_state === 'released';
       const w = el('div', shipped ? 'good' : 'mid', shipped ? 'UNBLOCKED · ' + p.waits_on + ' shipped in ' + up.fix_tag : 'WAITING ON ' + p.waits_on + (up && up.fix_state ? ' · fix ' + up.fix_state : ' · no fix tracked yet'));
-      w.style.cssText = 'margin-top:6px;font-weight:700'; box.append(w);
+      w.style.cssText = 'margin-top:6px;font-weight:700'; body.append(w);
     }
     if (!ro(c) && rows.length > 1) {
       const sel = el('select'); sel.setAttribute('aria-label', 'What ' + p.repo + ' waits on');
@@ -404,7 +445,7 @@ function drawParties(c) {
       sel.append(Object.assign(el('option', null, 'waits on: nobody'), { value: 'none' }));
       rows.filter((r) => r.repo !== p.repo).forEach((r) => sel.append(Object.assign(el('option', null, 'waits on: ' + r.repo), { value: r.repo, selected: p.waits_on === r.repo })));
       sel.onchange = () => { sel.blur(); api({ action: 'link', case: c.id, repo: p.repo, on: sel.value }); };
-      box.append(sel);
+      body.append(sel);
     }
     const fix = el('div'); fix.style.marginTop = '6px';
     if (p.fix_url) {
@@ -417,12 +458,13 @@ function drawParties(c) {
       f.onsubmit = (e) => { e.preventDefault(); api({ action: 'fix', case: c.id, repo: p.repo, url: i.value }); };
       fix.append(f);
     }
-    box.append(fix);
+    body.append(fix);
     const note = el('details'), sum = el('summary', 'sub', k.handoff_status === 'ready' ? 'first-contact note · TEMPLATE, drafted on-prem · not a claim that a finding exists' : 'first-contact note · ' + (k.handoff_status || 'queued').toUpperCase() + ' · waiting on the home GPU');
     sum.style.cssText = 'cursor:pointer;margin-top:8px';
     note.append(sum); if (k.handoff) note.append(el('pre', null, k.handoff));
     note.className = 'note'; box.dataset.repo = p.repo; note.open = openNotes.has(p.repo) || (!!k.handoff && rows.length < 3);
-    if (!ro(c)) box.append(note);
+    if (!ro(c)) body.append(note);
+    box.dataset.repo = p.repo; box.open = openRows.has(p.repo) || rows.length === 1;
     return box;
   }));
 }
@@ -445,9 +487,9 @@ function draw() {
   const wAgents = watchers.filter((w) => w.case_id === c.id).map((w) => (agents.find((a) => a.id === w.agent_id) || {}).name).filter(Boolean);
   $('cwatch').textContent = 'WATCHERS · ' + watching + ' open page' + (watching === 1 ? '' : 's') + ' · agents subscribed: ' + (wAgents.join(', ') || 'none');
   $('addparty').hidden = ro(c);
-  $('sealed').textContent = c.commitment ? 'SEALED ' + new Date(c.sealed_at).toLocaleString() + ' · sha256 ' + c.commitment : 'NOT SEALED';
+  $('sealed').textContent = c.commitment ? 'sealed ' + new Date(c.sealed_at).toLocaleString() + ' · sha256 ' + c.commitment.slice(0, 16) + '…' : 'not sealed';
   $('sealbtn').hidden = !!c.commitment || ro(c);
-  drawClocks(c); drawParties(c); drawMarket(c); drawTimeline(c); drawFiles(c); drawDone(c);
+  drawClocks(c); drawParties(c); drawMarket(c); drawTimeline(c); drawFiles(c); drawDone(c); drawTabs(c);
   if (Date.now() - (recheck[c.id] || 0) > 60000) { recheck[c.id] = Date.now(); fetch('/api/case?action=refresh&case=' + c.id, { method: 'POST' }); }
 }
 
@@ -505,6 +547,7 @@ async function tourShow(i) {
   tourAt = Math.max(0, Math.min(TOUR.length - 1, i));
   const [sel, title, text] = TOUR[tourAt];
   document.querySelectorAll('.touring').forEach((e) => { e.classList.remove('touring'); e.style.outline = ''; });
+  const want = { '#clocks': 'overview', '#partywrap': 'projects', '#timelinewrap': 'timeline' }[sel]; if (want) setTab(want);
   const target = document.querySelector(sel);
   if (target) { target.classList.add('touring'); target.style.outline = '2px solid var(--green)'; target.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
   $('tourtitle').textContent = title; $('tourtext').textContent = text;
@@ -548,7 +591,7 @@ $('agentbtn').addEventListener('click', async () => {
     current = c.id; localStorage.setItem('case', c.id); await load();
     say('ledger', 'case opened, agent subscribed as a watcher'); await sleep(1600);
     const reach = await rpc('add_party', { case_id: c.id, repo: REPO });
-    say('ledger', REPO + ' is level ' + reach.score + ', ' + reach.verdict); await load(); await sleep(1600);
+    setTab('projects'); say('ledger', REPO + ' is level ' + reach.score + ', ' + reach.verdict); await load(); await sleep(1600);
     await rpc('log_attempt', { case_id: c.id, repo: REPO, channel: 'private advisory', outcome: 'sent' });
     await rpc('set_status', { case_id: c.id, repo: REPO, status: 'notified' });
     say('ledger', 'handoff logged, project NOTIFIED. Watch the pulse on the map'); await sleep(1800);
@@ -560,6 +603,7 @@ $('agentbtn').addEventListener('click', async () => {
     const p = (await rpc('get_case', { case_id: c.id })).parties[0];
     say('ledger', 'checked GitHub: ' + (p.fix_state === 'released' ? 'SHIPPED in ' + p.fix_tag : p.fix_state));
     await rpc('set_status', { case_id: c.id, repo: REPO, status: 'fixed' }); await sleep(1600);
+    setTab('overview');
     await rpc('verify_milestone', { case_id: c.id, key: 'notify', url: ADV });
     await rpc('verify_milestone', { case_id: c.id, key: 'advisory', url: ADV });
     await rpc('verify_milestone', { case_id: c.id, key: 'remediation', url: 'https://github.com/vllm-project/semantic-router/releases/tag/v0.5.0' });
@@ -575,7 +619,7 @@ $('tryit').addEventListener('click', async () => {
   const row = await api({ action: 'create', title: 'Demo ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }) });
   if (!row) return;
   current = row.id; localStorage.setItem('case', row.id); await load();
-  $('repo').placeholder = 'try your own: owner/name'; $('partywrap').scrollIntoView({ behavior: 'smooth', block: 'center' }); $('repo').focus({ preventScroll: true });
+  setTab('projects'); $('repo').placeholder = 'try your own: owner/name'; $('partywrap').scrollIntoView({ behavior: 'smooth', block: 'center' }); $('repo').focus({ preventScroll: true });
 });
 $('addparty').addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -601,7 +645,7 @@ function drawStats() {
 
 function drawDrill() {
   const box = $('drill'); box.hidden = !drill; if (!drill) return;
-  const open = (id) => { current = id; localStorage.setItem('case', id); drill = null; draw(); $('case').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+  const open = (id) => { current = id; localStorage.setItem('case', id); drill = null; setTab('overview'); draw(); $('case').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
   const row = (text, cls, onclick) => { const r = el(onclick ? 'button' : 'div', null, text); r.style.cssText = 'display:block;width:100%;text-align:left;font:inherit;font-size:12px;letter-spacing:0;text-transform:none;font-weight:400;background:transparent;border:0;border-top:1px solid var(--line);padding:6px 2px;color:var(--ink);cursor:' + (onclick ? 'pointer' : 'default'); if (cls) r.className = cls; if (onclick) { r.type = 'button'; r.onclick = onclick; } return r; };
   let rows = [];
   if (drill === 'CASES') rows = cases.map((c) => row(c.title + '  ·  ' + parties.filter((p) => p.case_id === c.id).length + ' projects' + (c.locked ? '  ·  reference' : c.owner === me && me ? '  ·  yours' : ''), null, () => open(c.id)));
