@@ -17,6 +17,14 @@ async function db(path, method = 'GET', body, prefer = 'return=representation') 
 }
 const bad = (res, msg, code = 400) => res.status(code).json({ error: msg });
 
+// Who is calling: the Supabase Auth user behind the bearer token, checked with Supabase itself. null if none.
+async function uidOf(req) {
+  const h = (req.headers && req.headers.authorization) || '';
+  if (!h.startsWith('Bearer ')) return null;
+  const r = await fetch(`${process.env.SUPABASE_URL}/auth/v1/user`, { headers: { apikey: process.env.SUPABASE_ANON_KEY, Authorization: h } });
+  return r.ok ? ((await r.json()).id || null) : null;
+}
+
 const FIX = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/(pull|commit)\/([0-9a-f]{1,40})\b/i;
 // open | closed | merged | released. "released" = the latest release tag contains the fix commit.
 // ponytail: looks at the latest release only; walk all tags if a project ships fixes on older branches.
@@ -80,7 +88,7 @@ module.exports = async (req, res) => {
     if (q.action === 'create') {
       const title = String(q.title || '').trim();
       if (title.length < 3 || title.length > 80) return bad(res, 'Title: 3 to 80 characters.');
-      const [row] = await db('cases', 'POST', { title });
+      const [row] = await db('cases', 'POST', { title, owner: await uidOf(req) });
       return res.json(row);
     }
     if (!UUID.test(q.case || '')) return bad(res, 'Unknown case.');
@@ -92,6 +100,7 @@ module.exports = async (req, res) => {
       return res.json({ ok: true, checked: rows.length });
     }
     if (c.locked) return bad(res, 'This is a reference case. Start your own to edit.', 403);
+    if (c.owner && c.owner !== (await uidOf(req))) return bad(res, 'Only the person who opened this case can change it. Open your own to try.', 403);
     if (q.action === 'fix') {
       const repo = parseRepo(q.repo);
       if (!repo || !FIX.test(q.url || '')) return bad(res, 'Paste a GitHub pull request or commit URL.');

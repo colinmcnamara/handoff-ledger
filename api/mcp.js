@@ -28,14 +28,21 @@ for (const [name, [, description, props]] of Object.entries(WRITES)) {
   TOOLS.push({ name, description, inputSchema: { type: 'object', required: ['case_id', ...Object.keys(props)],
     properties: { case_id: { type: 'string', description: 'Case UUID from list_cases' }, ...Object.fromEntries(Object.entries(props).map(([k, d]) => [k, { type: 'string', description: d }])) } } });
 }
-function write(action, args) {
+function write(action, args, headers) {
   return new Promise((resolve, reject) => {
     const query = { action, case: String(args.case_id || '') };
     for (const [k, v] of Object.entries(args)) if (k !== 'case_id' && typeof v === 'string') query[k] = v;
     const res = { code: 200, status(c) { this.code = c; return this; }, json(o) { this.code < 300 ? resolve(o) : reject(new Error(o.error || 'refused')); } };
-    caseApi({ query }, res).catch(reject);
+    caseApi({ query, headers: headers || {} }, res).catch(reject);
   });
 }
+
+TOOLS.push(
+  { name: 'register_agent', description: 'Register this agent with the ledger so it shows up as a watcher. Returns an agent_id.', inputSchema: { type: 'object', required: ['name'], properties: { name: { type: 'string', description: 'Short public name, for example "istio-triage-bot"' } } } },
+  { name: 'subscribe', description: 'Subscribe a registered agent to a case. It is listed as watching the case.', inputSchema: { type: 'object', required: ['agent_id', 'case_id'], properties: { agent_id: { type: 'string' }, case_id: { type: 'string' } } } },
+  { name: 'unsubscribe', description: 'Stop watching a case.', inputSchema: { type: 'object', required: ['agent_id', 'case_id'], properties: { agent_id: { type: 'string' }, case_id: { type: 'string' } } } },
+  { name: 'get_updates', description: 'What changed on a case since a time: contact attempts and party status or fix changes. Poll this.', inputSchema: { type: 'object', required: ['case_id'], properties: { case_id: { type: 'string' }, since: { type: 'string', description: 'ISO time. Defaults to one hour ago.' } } } },
+);
 
 async function read(path) {
   const url = process.env.SUPABASE_URL, key = process.env.SUPABASE_ANON_KEY; // read-only key: RLS allows select only
@@ -44,7 +51,7 @@ async function read(path) {
   return r.json();
 }
 
-async function call(name, args) {
+async function call(name, args, headers) {
   if (name === 'list_cases') return read('cases?select=id,title,aware_at,sealed_at,locked&order=created_at.desc&limit=50');
   if (name === 'get_case') {
     if (!/^[0-9a-f-]{36}$/i.test(args.case_id || '')) throw new Error('case_id must be a UUID from list_cases');
@@ -61,7 +68,28 @@ async function call(name, args) {
     if (r.error) throw new Error(r.error);
     return r;
   }
-  if (WRITES[name]) return write(WRITES[name][0], args);
+  if (WRITES[name]) return write(WRITES[name][0], args, headers);
+  const UUID = /^[0-9a-f-]{36}$/i;
+  if (name === 'register_agent') {
+    if (!/^[A-Za-z0-9 ._-]{2,40}$/.test(args.name || '')) throw new Error('name: 2 to 40 letters, digits, space, dot, dash or underscore');
+    const [a] = await caseApi.db('agents', 'POST', { name: args.name });
+    return { agent_id: a.id, name: a.name, next: 'Call subscribe with this agent_id and a case_id, then poll get_updates.' };
+  }
+  if (name === 'subscribe' || name === 'unsubscribe') {
+    if (!UUID.test(args.agent_id || '') || !UUID.test(args.case_id || '')) throw new Error('agent_id and case_id must be UUIDs');
+    if (name === 'subscribe') await caseApi.db('case_watchers', 'POST', { agent_id: args.agent_id, case_id: args.case_id }, 'resolution=ignore-duplicates');
+    else await caseApi.db(`case_watchers?agent_id=eq.${args.agent_id}&case_id=eq.${args.case_id}`, 'DELETE');
+    return { ok: true };
+  }
+  if (name === 'get_updates') {
+    if (!UUID.test(args.case_id || '')) throw new Error('case_id must be a UUID');
+    const since = args.since && !isNaN(Date.parse(args.since)) ? new Date(args.since).toISOString() : new Date(Date.now() - 3600e3).toISOString();
+    const [events, parties] = await Promise.all([
+      read(`case_events?case_id=eq.${args.case_id}&at=gt.${encodeURIComponent(since)}&select=repo,channel,outcome,at&order=at`),
+      read(`case_parties?case_id=eq.${args.case_id}&updated_at=gt.${encodeURIComponent(since)}&select=repo,status,fix_state,fix_tag,waits_on,updated_at`),
+    ]);
+    return { since, now: new Date().toISOString(), contact_attempts: events, party_changes: parties, hint: 'Pass the returned "now" as "since" on your next call.' };
+  }
   throw new Error('unknown tool');
 }
 
@@ -91,7 +119,7 @@ module.exports = async (req, res) => {
   if (msg.method === 'tools/list') return ok({ tools: TOOLS });
   if (msg.method === 'tools/call') {
     try {
-      const out = await call(msg.params && msg.params.name, (msg.params && msg.params.arguments) || {});
+      const out = await call(msg.params && msg.params.name, (msg.params && msg.params.arguments) || {}, req.headers);
       return ok({ content: [{ type: 'text', text: JSON.stringify(out, null, 2) }] });
     } catch (e) { return ok({ content: [{ type: 'text', text: String(e.message) }], isError: true }); }
   }

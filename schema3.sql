@@ -14,3 +14,6 @@ alter publication supabase_realtime add table public.case_events;
 
 -- Supply chain edge: this party cannot ship until another party on the same case has shipped.
 alter table public.case_parties add column if not exists waits_on text;
+
+-- Who opened the case. Set from a verified Supabase Auth session; only that user can change the case.
+alter table public.cases add column if not exists owner uuid;
