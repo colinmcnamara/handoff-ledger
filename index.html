@@ -27,7 +27,7 @@
     .grid { grid-template-columns:minmax(0,1fr); }
     .stats { grid-template-columns:repeat(4,minmax(0,1fr)); gap:4px; }
     .stat { padding:5px 6px; } .stat b { font-size:17px; } .stat span { font-size:8.5px; letter-spacing:.04em; }
-    #scene { height:220px; }
+    main #scene { height:230px; }
     main { overflow-x:clip; }
   }
   @media (pointer:coarse) { button.ghost { min-height:36px; padding:6px 10px; } .chip { min-height:36px; } }
@@ -76,6 +76,7 @@
         <input id="title" maxlength="80" placeholder="new case title (public board, no details)" required aria-label="Case title">
         <button>Start clock</button>
       </form>
+      <button id="tryit" type="button" style="width:100%">Try it: open a demo case and add any GitHub repo</button>
       <div id="err" class="err" role="alert"></div>
     </div>
 
@@ -303,7 +304,9 @@ function drawParties(c) {
 }
 
 function draw() {
-  $('cases').replaceChildren(...cases.map((c) => {
+  const shown = [...cases.filter((c) => c.locked), ...cases.filter((c) => !c.locked && c.id !== current).slice(0, 7)];
+  const cur = cases.find((c) => c.id === current); if (cur && !shown.includes(cur)) shown.splice(1, 0, cur);
+  $('cases').replaceChildren(...shown.map((c) => {
     const chip = el('button', 'chip' + (c.id === current ? ' on' : ''), c.title); chip.type = 'button'; chip.style.cssText = 'font-weight:400;letter-spacing:0;text-transform:none;background:transparent';
     chip.onclick = () => { current = c.id; localStorage.setItem('case', c.id); draw(); };
     return chip;
@@ -339,6 +342,12 @@ $('newcase').addEventListener('submit', async (e) => {
   const row = await api({ action: 'create', title: $('title').value });
   if (row) { current = row.id; localStorage.setItem('case', row.id); $('title').value = ''; load(); }
 });
+$('tryit').addEventListener('click', async () => {
+  const row = await api({ action: 'create', title: 'Demo ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }) });
+  if (!row) return;
+  current = row.id; localStorage.setItem('case', row.id); await load();
+  $('repo').placeholder = 'try your own: owner/name'; $('partywrap').scrollIntoView({ behavior: 'smooth', block: 'center' }); $('repo').focus({ preventScroll: true });
+});
 $('addparty').addEventListener('submit', async (e) => {
   e.preventDefault();
   $('addbtn').disabled = true;
@@ -373,13 +382,21 @@ const scene = (() => {
     let pulses = [];
     const fit = () => { const w = canvas.clientWidth, h = canvas.clientHeight; renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); };
     addEventListener('resize', fit); fit();
+    const label = (text) => {
+      const c = document.createElement('canvas'); c.width = 512; c.height = 64;
+      const x = c.getContext('2d'); x.font = '600 30px ui-monospace, Menlo, monospace'; x.fillStyle = '#c9f5e6'; x.textAlign = 'center';
+      x.fillText(text.length > 26 ? text.slice(0, 25) + '…' : text, 256, 42);
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthTest: false }));
+      sp.scale.set(2.6, 0.325, 1); return sp;
+    };
     function update(rows, checks) {
       nodes.clear(); pulses = [];
       rows.forEach((p, i) => {
         const y = rows.length === 1 ? 0 : 1 - (i / (rows.length - 1)) * 2, r = Math.sqrt(1 - y * y), a = i * 2.39996;
         const pos = new THREE.Vector3(Math.cos(a) * r, y, Math.sin(a) * r).multiplyScalar(2.3);
         const level = (checks[p.repo] || {}).score, color = COLORS[level] ?? 0x5d8c7f, told = p.status !== 'identified';
-        const dot = new THREE.Mesh(new THREE.SphereGeometry(0.11, 16, 16), new THREE.MeshBasicMaterial({ color })); dot.position.copy(pos); nodes.add(dot);
+        const dot = new THREE.Mesh(new THREE.SphereGeometry(0.15, 16, 16), new THREE.MeshBasicMaterial({ color })); dot.position.copy(pos); nodes.add(dot);
+        const tag = label(p.repo.split('/')[1]); tag.position.copy(pos).multiplyScalar(1.08); tag.position.y += 0.3; nodes.add(tag);
         nodes.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), pos]), new THREE.LineBasicMaterial({ color: told ? 0x35d6ff : 0x123a31, transparent: true, opacity: told ? 0.9 : 0.6 })));
         if (told) { const m = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 8), new THREE.MeshBasicMaterial({ color: 0xffffff })); nodes.add(m); pulses.push({ m, pos, off: i * 0.37, back: p.status !== 'notified' }); }
       });
