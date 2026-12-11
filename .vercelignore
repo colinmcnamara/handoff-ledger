@@ -1,0 +1,7 @@
+.env*
+.dbpass
+.git
+schema*.sql
+test.js
+worker.js
+README.md
